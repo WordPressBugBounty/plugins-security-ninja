@@ -29,7 +29,7 @@ class Wf_Sn_Priority_Resolver {
 	public static function get( $limit = self::MAX_ITEMS ) {
 		$limit  = max( 1, min( 10, (int) $limit ) );
 		$items  = array();
-		$recent = (int) apply_filters( 'wf_sn_ai_advisor_recent_days', 7 );
+		$recent = (int) apply_filters( 'wf_sn_priority_recent_days', 7 );
 		$recent = max( 1, min( 90, $recent ) );
 
 		self::maybe_add_vulnerabilities( $items );

@@ -43,11 +43,6 @@
     border-color: #ffeaa7;
 }
 
-.secnin-status-card--advisor {
-    background: #f0f0f1;
-    border-color: #c3c4c7;
-}
-
 .secnin-card-header {
     margin: 0 0 8px 0;
     font-size: 16px;
@@ -74,22 +69,6 @@
 
 .secnin-card-header--vulnerabilities {
     color: #856404;
-}
-
-.secnin-card-header--advisor {
-    color: #50575e;
-}
-
-.secnin-ai-badge {
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: #787c82;
-    margin-left: 4px;
-    padding: 1px 4px;
-    border: 1px solid #c3c4c7;
-    border-radius: 3px;
-    vertical-align: middle;
 }
 
 .secnin-card-content {
@@ -122,10 +101,6 @@
 
 .secnin-card-stats--vulnerabilities {
     color: #856404;
-}
-
-.secnin-card-stats--advisor {
-    color: #50575e;
 }
 
 .secnin-card-teaser {
@@ -164,10 +139,6 @@
 
 .secnin-card-link--vulnerabilities {
     color: #856404;
-}
-
-.secnin-card-link--advisor {
-    color: #50575e;
 }
 
 .secnin-card-link a {

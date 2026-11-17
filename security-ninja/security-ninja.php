@@ -5,7 +5,7 @@ Plugin Name: Security Ninja
 Plugin URI: https://wpsecurityninja.com/
 Description: Check your site for security vulnerabilities and get precise suggestions for corrective actions on passwords, user accounts, file permissions, database security, version hiding, plugins, themes, security headers and other security aspects.
 Author: WP Security Ninja
-Version: 5.310
+Version: 5.311
 Requires at least: 4.7
 Requires PHP: 7.4
 Author URI: https://wpsecurityninja.com/
@@ -173,12 +173,8 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
     include_once WF_SN_PLUGIN_DIR . 'includes/class-wf-sn-priority-resolver.php';
     include_once WF_SN_PLUGIN_DIR . 'modules/events-logger/events-logger.php';
     include_once WF_SN_PLUGIN_DIR . 'modules/wizard/class-wf-sn-wizard.php';
-    if ( apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-        include_once WF_SN_PLUGIN_DIR . 'modules/ai-security-advisor/class-wf-sn-ai-advisor.php';
-        include_once WF_SN_PLUGIN_DIR . 'modules/ai-security-advisor/class-wf-sn-ai-advisor-scheduler.php';
-        add_action( 'init', array('\\WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor', 'init') );
-        add_action( 'init', array('\\WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor_Scheduler', 'init') );
-    }
+    include_once WF_SN_PLUGIN_DIR . 'modules/abilities/class-wf-sn-abilities.php';
+    add_action( 'init', array('\\WPSecurityNinja\\Plugin\\Wf_Sn_Abilities', 'init') );
     class Wf_Sn {
         /**
          * Plugin version
@@ -763,7 +759,6 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
             $plugin_pages[] = 'wf-sn-firewall';
             $plugin_pages[] = 'wf-sn-scanner';
             $plugin_pages[] = 'wf-sn-events';
-            $plugin_pages[] = 'wf-sn-advisor';
             $plugin_pages[] = 'wf-sn-settings';
             $plugin_pages[] = 'security-ninja-wizard';
             // Check if the page part matches any of our plugin pages
@@ -955,19 +950,6 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
                     $icon_url
                 );
             }
-            // Register submenus only for pro users
-            $add_advisor_for_free = true;
-            if ( $add_advisor_for_free && apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-                // Free build: only Security Advisor submenu (premium block was stripped)
-                add_submenu_page(
-                    $menu_slug,
-                    __( 'Security Advisor', 'security-ninja' ),
-                    __( 'Security Advisor', 'security-ninja' ),
-                    $capability,
-                    'wf-sn-advisor',
-                    array('\\WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor', 'render_page')
-                );
-            }
             $wizard_menu_label = ( \WPSecurityNinja\Plugin\Wf_Sn_Wiz::is_wizard_completed() ? __( 'Setup Wizard', 'security-ninja' ) : __( 'Get started', 'security-ninja' ) );
             add_submenu_page(
                 $menu_slug,
@@ -977,41 +959,6 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
                 'security-ninja-wizard',
                 array(__NAMESPACE__ . '\\Wf_Sn_Wiz', 'wizard_page')
             );
-            // Append AI badge to Security Advisor menu item (all users when advisor is shown)
-            if ( apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-                add_filter( 'admin_menu', array(__CLASS__, 'add_advisor_menu_badge'), 999 );
-                add_action( 'admin_enqueue_scripts', array(__CLASS__, 'enqueue_advisor_menu_badge_style'), 10 );
-            }
-        }
-
-        /**
-         * Appends the "AI" badge to the Security Advisor submenu title.
-         *
-         * @since 5.273
-         */
-        public static function add_advisor_menu_badge() {
-            global $submenu;
-            $parent = 'wf-sn';
-            if ( empty( $submenu[$parent] ) || !is_array( $submenu[$parent] ) ) {
-                return;
-            }
-            foreach ( $submenu[$parent] as $key => $item ) {
-                if ( isset( $item[2] ) && $item[2] === 'wf-sn-advisor' ) {
-                    $submenu[$parent][$key][0] = $item[0] . ' <span class="sn-ai-menu-badge">AI</span>';
-                    break;
-                }
-            }
-        }
-
-        /**
-         * Outputs inline CSS for the Security Advisor menu badge on all admin pages.
-         *
-         * @since 5.273
-         */
-        public static function enqueue_advisor_menu_badge_style() {
-            wp_enqueue_style( 'dashicons' );
-            $css = '.sn-ai-menu-badge{display:inline-block;margin-left:4px;padding:2px 6px;font-size:10px;font-weight:600;line-height:1.2;color:#1d2327;background:#dcdcde;border-radius:3px;vertical-align:middle}';
-            wp_add_inline_style( 'dashicons', $css );
         }
 
         /**
@@ -1315,6 +1262,12 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
                 }
                 \WPSecurityNinja\Plugin\Wf_Sn_Cs_Utils::set_user_ignored_files( $import_wf_data['core_scanner']['user_ignore'] );
                 $import_log['core_scanner'] = 'success';
+            }
+            // Older exports omit abilities. Keep the value already on this site.
+            if ( isset( $import_wf_data['abilities'] ) && is_array( $import_wf_data['abilities'] ) && array_key_exists( 'enabled', $import_wf_data['abilities'] ) ) {
+                $enabled = ( (int) $import_wf_data['abilities']['enabled'] === 1 ? 1 : 0 );
+                update_option( 'wf_sn_abilities_enabled', $enabled, false );
+                $import_log['abilities'] = 'success';
             }
             return $import_log;
         }
@@ -2155,13 +2108,13 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
         public static function run_all_tests( $return_data = false ) {
             /*
              * Nonce only for Security Ninja UI AJAX that invokes this method directly.
-             * Internal callers (Scheduled Scanner, AI Advisor) pass $return_data = true.
+             * Internal callers (Scheduled Scanner) pass $return_data = true.
              * Action Scheduler's async queue runner also sets DOING_AJAX with its own nonce;
              * requiring ours there aborts the whole request with 403 (ticket #10286).
              */
             $enforce_ajax_nonce = !$return_data && defined( 'DOING_AJAX' ) && DOING_AJAX;
             if ( $enforce_ajax_nonce && function_exists( 'doing_action' ) ) {
-                if ( doing_action( 'wf_sn_ss_run_scheduled_scan' ) || doing_action( 'wf_sn_ss_cron' ) || doing_action( 'secnin_run_tests_event' ) || defined( 'WF_SN_AI_ADVISOR_RUN_SCHEDULED' ) && doing_action( WF_SN_AI_ADVISOR_RUN_SCHEDULED ) ) {
+                if ( doing_action( 'wf_sn_ss_run_scheduled_scan' ) || doing_action( 'wf_sn_ss_cron' ) || doing_action( 'secnin_run_tests_event' ) ) {
                     $enforce_ajax_nonce = false;
                 }
             }
@@ -2249,7 +2202,7 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
                         'msg'     => $json_response['last_msg'],
                         'details' => ( isset( $response['details'] ) ? $response['details'] : '' ),
                     );
-                    // Persist to wf_sn_tests table so get_test_results() and AI Advisor have latest findings.
+                    // Persist to wf_sn_tests table so get_test_results() has latest findings.
                     $testresult = array(
                         'testid'    => $test_name,
                         'timestamp' => current_time( 'mysql' ),

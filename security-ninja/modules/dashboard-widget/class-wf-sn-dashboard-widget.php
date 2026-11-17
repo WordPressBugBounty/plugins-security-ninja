@@ -114,8 +114,6 @@ class Wf_Sn_Dashboard_Widget {
         self::render_updates_section();
         // Render security score section
         self::render_security_score_section();
-        // Render AI Security Advisor section (when enabled)
-        self::render_ai_advisor_section();
         // Render vulnerabilities section
         self::render_vulnerabilities_section();
         echo '</div>';
@@ -273,128 +271,6 @@ class Wf_Sn_Dashboard_Widget {
 							<?php 
             esc_html_e( 'Run Tests', 'security-ninja' );
             ?> →
-						</a>
-					<?php 
-        }
-        ?>
-				</div>
-			</div>
-		</div>
-		<?php 
-    }
-
-    /**
-     * Render AI Security Advisor section.
-     * Only shown when advisor is enabled and module is loaded.
-     * Uses transient cache to avoid DB/registry lookups on every dashboard load.
-     *
-     * @return void
-     */
-    private static function render_ai_advisor_section() {
-        if ( !apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-            return;
-        }
-        if ( !class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor_Provider_Wp_Connectors' ) ) {
-            return;
-        }
-        $cache_key = 'secnin_dashboard_ai_advisor';
-        $cached = get_transient( $cache_key );
-        if ( is_array( $cached ) && isset( $cached['state'] ) ) {
-            $state = (int) $cached['state'];
-            $last_reviewed = ( isset( $cached['last_reviewed'] ) ? $cached['last_reviewed'] : '' );
-            $teaser = ( isset( $cached['teaser'] ) ? $cached['teaser'] : '' );
-            $schedule_enabled = !empty( $cached['schedule_enabled'] );
-            $schedule_status = ( isset( $cached['schedule_status'] ) ? $cached['schedule_status'] : '' );
-        } else {
-            $ai = \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor::get_card_state();
-            $state = (int) $ai['state'];
-            $last_reviewed = $ai['last_reviewed'];
-            $teaser = $ai['teaser'];
-            $schedule_enabled = !empty( $ai['schedule_enabled'] );
-            $schedule_status = ( isset( $ai['schedule_status'] ) ? $ai['schedule_status'] : '' );
-            set_transient( $cache_key, array(
-                'state'            => $state,
-                'last_reviewed'    => $last_reviewed,
-                'teaser'           => $teaser,
-                'schedule_enabled' => $schedule_enabled,
-                'schedule_status'  => $schedule_status,
-            ), 5 * MINUTE_IN_SECONDS );
-        }
-        $advisor_url = admin_url( 'admin.php?page=wf-sn-advisor' );
-        ?>
-		<div class="secnin-status-card secnin-status-card--advisor">
-			<div class="secnin-card-content">
-				<div>
-					<span class="secnin-card-header secnin-card-header--advisor">
-						<span class="dashicons dashicons-admin-generic" style="color: #6c757d;"></span>
-						<?php 
-        esc_html_e( 'AI Security Advisor', 'security-ninja' );
-        ?>
-						<span class="secnin-ai-badge">AI</span>
-					</span>
-					<div class="secnin-card-stats secnin-card-stats--advisor">
-						<?php 
-        if ( 1 === $state ) {
-            esc_html_e( 'Coming with WordPress 7', 'security-ninja' );
-        } elseif ( 2 === $state && $last_reviewed ) {
-            echo esc_html( sprintf( 
-                /* translators: %s: human-readable time since last review */
-                __( 'Last reviewed %s ago', 'security-ninja' ),
-                $last_reviewed
-             ) );
-        } elseif ( 2 === $state ) {
-            esc_html_e( 'Ready for first review', 'security-ninja' );
-        } else {
-            esc_html_e( 'Set up for anonymized AI review', 'security-ninja' );
-        }
-        ?>
-					</div>
-					<?php 
-        if ( 2 === $state && '' !== $teaser ) {
-            ?>
-						<div class="secnin-card-teaser"><?php 
-            echo esc_html( $teaser );
-            ?></div>
-					<?php 
-        }
-        ?>
-					<?php 
-        if ( 2 === $state && $schedule_enabled && '' !== $schedule_status ) {
-            ?>
-						<p class="description secnin-advisor-hint" style="margin: 0.5em 0 0; font-size: 12px;"><?php 
-            echo esc_html( $schedule_status );
-            ?></p>
-					<?php 
-        } elseif ( 2 === $state && !$last_reviewed ) {
-            ?>
-						<p class="description secnin-advisor-hint" style="margin: 0.5em 0 0; font-size: 12px;"><?php 
-            esc_html_e( 'Run Security Tests first, then generate for latest results.', 'security-ninja' );
-            ?></p>
-					<?php 
-        }
-        ?>
-				</div>
-				<div class="secnin-score-display">
-					<?php 
-        if ( 1 === $state ) {
-            ?>
-						<span class="secnin-update-count" style="color: #6c757d;">-</span>
-					<?php 
-        } else {
-            ?>
-						<a href="<?php 
-            echo esc_url( $advisor_url );
-            ?>" class="secnin-card-link secnin-card-link--advisor">
-							<?php 
-            if ( 2 === $state && $last_reviewed ) {
-                esc_html_e( 'View latest review', 'security-ninja' );
-            } elseif ( 2 === $state ) {
-                esc_html_e( 'Generate AI review', 'security-ninja' );
-            } else {
-                esc_html_e( 'Set up AI Advisor', 'security-ninja' );
-            }
-            ?>
-							→
 						</a>
 					<?php 
         }

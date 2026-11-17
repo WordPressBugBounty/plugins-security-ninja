@@ -137,9 +137,6 @@ class Free_Render {
 	 * @return  void
 	 */
 	public static function render_scheduled_scanner_page() {
-		if ( class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor_Scheduler' ) && apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-			\WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor_Scheduler::render_settings_card();
-		}
 		?>
 		<div class="sncard settings-card">
 			<h2><span class="dashicons dashicons-backup"></span><?php esc_html_e( 'Scheduled scans', 'security-ninja' ); ?> <span class="sn-pro-badge"><?php esc_html_e( 'Pro', 'security-ninja' ); ?></span></h2>

@@ -6,10 +6,10 @@ License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Requires at least: 4.7
 Tested up to: 7.1.2
-Stable tag: 5.310
+Stable tag: 5.311
 Requires PHP: 7.4
 
-WordPress security plugin: free 8G firewall/WAF, 50+ tests, vulnerability/core scanning, events logging, AI reports.
+WordPress security plugin with a free 8G firewall, 50+ tests, vulnerability and core scans, an events log, and optional read-only MCP abilities.
 
 == Description ==
 
@@ -31,7 +31,7 @@ This plugin can be downloaded for free without any paid subscription from <a hre
 - **Vulnerability Scanner** – Highlights known issues in plugins/themes so you can patch faster.
 - **Core Scanner** – Detect modified or unexpected files in WordPress core folders.
 - **Basic Events Logger** – Logs **firewall events** and **login attempts (successful/failed)**.
-- **AI Security Advisor (WordPress 7)** – AI-generated audit summaries and guided follow-ups from your scans, using WordPress AI Connectors (you choose the LLM provider). Optional WordPress Abilities let other AI tools on your site read test summaries, attack activity, and your latest saved report.
+- **Connected AI tools (optional):** Cursor, Claude, WPVibe, or the official MCP Adapter can read failed tests, open vulnerabilities, and core findings, and can run the security tests again. Off until you turn it on under Overview.
 
 **Pro adds**
 - **Cloud Firewall & advanced WAF** – Block 600+ million known bad IPs, country blocking, IP management, and stronger firewall controls (free includes the 8G-based firewall).
@@ -40,6 +40,7 @@ This plugin can be downloaded for free without any paid subscription from <a hre
 - **One-click Fixes** – Harden WordPress from the Fixes page (XML-RPC, file editor, headers, and more).
 - **Full Events Logger** – Export logs, scheduled email reports, webhooks (e.g. Slack/Discord), and deeper alerting.
 - **Scheduled scans & reporting** – Automated security scans and reports.
+- **More for connected AI tools:** With that switch on, Pro also shares malware findings, which protections are on, attack counts, the top blocked IPs and failed-login names, the full fix notes for one test, and the current security score.
 
 
 **Key Features**
@@ -148,22 +149,34 @@ Hackers and spammers use bots to exploit WordPress websites. Security Ninja prev
 - **Malicious bot attacks** – Blocks scripts attempting to hack your site.
 - **Unwanted traffic** – Reduces server load by preventing unnecessary bot access.
 
-**AI Security Advisor - from scan results to clear next steps (WordPress 7)**
+**Let a connected AI tool read your findings**
 
-Understanding a security scan shouldn’t feel like homework. **AI Security Advisor** uses your connected LLM (via **WordPress 7 AI Connectors**) to turn Security Ninja findings into a readable audit: executive summary, prioritized improvements, and suggested follow-up prompts-not an open-ended chatbot.
+The old Security Advisor chat and its scheduled reports are gone. If you want an AI tool to see your results, turn on **Connected AI tools** under **Overview** and save. It stays off until you do.
 
-Reports draw on Security Tests, the Vulnerability Scanner, Core Scanner, recent firewall/login events, and on Pro sites Malware Scanner results when available. Saved reports stay on your site until you remove them.
+Security Ninja then registers WordPress Abilities. A client that already talks to your site can ask what failed, and can run the security tests again. That includes the official MCP Adapter, plus WPVibe, Cursor, Claude, and similar tools. Security Ninja is not an MCP server, and it does not send findings to an outside AI service on its own.
 
-**What you need**  
-AI Security Advisor is included in the free plugin but requires **WordPress 7**. You connect the AI/LLM provider yourself under **Settings → Connectors** in WordPress; Security Ninja does not host or supply API keys.
+You need WordPress 6.9 or newer, the official MCP Adapter plugin on the site, and an Application Password for an administrator. Only a logged-in administrator can see or run these abilities. Overview shows the MCP endpoint and a short setup checklist.
 
-**WordPress Abilities (optional)**  
-On WordPress 7, Security Ninja can register read-only **Abilities** so other AI tools on the same site can fetch a test summary, 7-day attack activity, or your latest saved audit-useful if you use multiple AI integrations. Report generation and follow-ups on the Security Advisor page work independently of this.
+The free plugin answers from the latest saved scan:
 
-**Privacy, in everyday language**  
-Only non-identifying security context (test results, scan status, event counts-not personal data) is sent to your chosen AI provider to build a report.
+* Which security tests failed or warned, with a short explanation
+* Which plugin, theme, and WordPress vulnerabilities are still open
+* Which core files are modified, missing, or unknown
 
-If you are not on WordPress 7 yet, you will see a notice on the AI Security Advisor screen; the rest of Security Ninja continues to work as usual.
+Free can also run the security tests again. That is the only write. It does not start the vulnerability scanner, the core scanner, or the malware scanner.
+
+Pro adds:
+
+* Malware findings (file path and a short label)
+* Whether the firewall, country blocking, 404 guard, login protection, two-factor authentication, and scheduled scans are on
+* Firewall blocks and blocked logins for the last 24 hours, 7 days, and 30 days
+* Top blocked IPs, failed-login usernames, and request URLs from the last 30 days
+* The full fix notes for one test, including server-rule examples
+* The current security test score
+
+Each list stops at 50 items and includes a data_status of never_run or ready so an empty list is not confused with a finished clean scan. A read does not change a setting, ban an IP, or delete a file. When the client sends its name at connect, the Events log stores that name with the ability that was read.
+
+The switch is included in Tools import and export. An older file that does not mention it leaves the switch as it already is on the site. On Pro, MainWP can set the same switch on a child site running Security Ninja 5.311 or newer.
 
 ---
 
@@ -178,7 +191,7 @@ If you are not on WordPress 7 yet, you will see a notice on the AI Security Advi
 https://wordpress.org/plugins/security-ninja-for-mainwp/
 
 
-> **Security Ninja Pro** adds Cloud Firewall (600+ million known bad IPs), country blocking, advanced WAF controls, Malware Scanner, login protection (failed-login limits, rename login, 2FA), One-click Fixes, full Events Logger (export, webhooks, scheduled reports), and scheduled scans. The free plugin already includes the 8G firewall, 50+ security tests, Vulnerability Scanner, Core Scanner, basic Events Logger, and AI Security Advisor on WordPress 7.
+> **Security Ninja Pro** adds Cloud Firewall (600+ million known bad IPs), country blocking, advanced WAF controls, Malware Scanner, login protection (failed-login limits, rename login, 2FA), One-click Fixes, full Events Logger (export, webhooks, scheduled reports), and scheduled scans. The free plugin already includes the 8G firewall, 50+ security tests, Vulnerability Scanner, Core Scanner, basic Events Logger, and an optional switch so a connected AI tool can read your latest findings and run the security tests again.
 
 An all-in-one security solution for any site. With premium support and continuous updates Security Ninja **Pro** is a perfect tool to keep your site safe. <a href="https://wpsecurityninja.com/?utm_source=wordpressorg&utm_medium=content&utm_campaign=readme&utm_content=see-what-pro-offers">See what the PRO version offers</a>
 
@@ -269,6 +282,16 @@ In normal operation, no. Some scans can temporarily use more resources while the
 = What changes will Security Ninja make to my site? =
 Security Ninja runs checks and shows recommendations. Some Pro features can add active protection layers (firewall/WAF controls, login protection), which you can configure.
 
+= Can an AI tool read my Security Ninja results? =
+Only if you turn it on under Overview. The default is off. You need WordPress 6.9 or newer, the official MCP Adapter plugin, an Application Password for an administrator, and a client that uses WordPress Abilities (Cursor, Claude, WPVibe, or similar).
+
+The free plugin shares failed and warning tests, open vulnerabilities, and core file findings from the latest saved scan. It can also run the security tests again. Pro also shares malware findings, which protections are on, firewall blocks and blocked logins for 24 hours, 7 days, and 30 days, top blocked IPs and failed-login names, the full fix notes for one test, and the current score. Each list stops at 50 items.
+
+A read cannot change settings, ban an IP, or delete a file. Only a logged-in administrator can run it. Security Ninja does not send these results out by itself.
+
+= What happened to the Security Advisor? =
+The Advisor screen, the chat, and the scheduled AI reports have been removed. Use the Overview switch if you want a connected AI tool to read findings instead.
+
 = What if I encounter issues with the plugin? =
 While we strive for universal compatibility, if you face any issues, our support team is ready to assist. Visit our [support forum](https://wordpress.org/support/plugin/security-ninja) to open a new thread, and we'll help you as soon as possible.
 
@@ -284,6 +307,24 @@ While we strive for universal compatibility, if you face any issues, our support
 == Changelog ==
 
 Recent releases are below. The full history is on <a href="https://wpsecurityninja.com/changelog/?utm_source=wordpressorg&utm_medium=content&utm_campaign=readme&utm_content=changelog">wpsecurityninja.com/changelog/</a>.
+
+= 5.311 =
+* 2026-11-12
+* FIX: Two-Factor Authentication - Bypass 2FA can only be changed when an administrator edits a different administrator. Saving your own profile leaves that setting as it is.
+* IMPROVED: Firewall - Supported temporary login plugins still work. The rest of that request is still checked.
+* IMPROVED: Firewall - Suspicious query checks now include admin-ajax.php. Dashboard pages, cron, and the 2FA code step are unchanged.
+* IMPROVED: Rename Login - Public form handlers on admin-post.php still work. Other logged-out visits to that address are handled like the rest of wp-admin.
+* NEW: Optional WordPress Abilities for MCP and other AI clients. Off by default under Overview. Free: failed tests, open vulnerabilities, core findings. Pro: malware findings, protection status, attack counts.
+* NEW: The MCP abilities toggle is included in Tools import/export and MainWP remote settings (Pro). Older exports and older child sites keep their existing value.
+* REMOVED: Security Advisor screen, chat UI, scheduled AI reports, and related scripts. Uninstall still clears the old Advisor option and cron hooks.
+* FIX: Malware ability finding labels use the scanner comment field (and a clear fallback), and persistence findings use the correct path key.
+* FIX: Security Ninja abilities are hidden from ability list/discover for non-administrators. Execute still requires manage_options.
+* IMPROVED: Ability test summaries are plain, short, and free of leftover markup snippets. Blocked-login counts no longer mix in generic login_error events.
+* IMPROVED: Ability responses include data_status, last_run, and truncated counts so empty and partial results are honest. Long summaries stop at a sentence boundary instead of mid-sentence.
+* NEW: Events Logger records Connected AI enable/disable and each successful ability read. When the MCP client sends its name, that name is stored with the ability. Discover is not logged.
+* NEW: Free Connected AI tools can run the security tests again. Pro also returns firewall details (top IPs, failed-login usernames, request URLs), the full fix notes for one test, and the current security score.
+* FIX: Attack-count responses include last_run and a returned total when the windows have events.
+* FIX: Short test summaries no longer cut an .htaccess example in half. The full example stays in the Pro fix notes.
 
 = 5.310 =
 * 2026-11-10
@@ -348,7 +389,6 @@ Recent releases are below. The full history is on <a href="https://wpsecuritynin
 * IMPROVED: German - The bundled translation now uses Du, the same terms throughout (Schwachstelle, Core-Scanner, Malware-Scanner, Korrekturen, Anmeldung), and the strings that were still English are translated.
 * FIX: Tests - A wp-config.php moved one level above the WordPress root now scores as a pass. A file still in the root stays a warning. Thank you Robert.
 * IMPROVED: Updated Freemius SDK to the latest version.
-* NEW: Agent skill - SKILL.md in the plugin folder tells Cursor and Claude-style agents how to configure Security Ninja, read scan results, and work through a harden checklist. This is separate from the WordPress Abilities API. Thank you Gabe.
 * IMPROVED: Vulnerability Scanner - When vulnerabilities are found, the warning is the only headline. "Vulnerability Scanner" stays when the scan is clean or still running. Collapsed Details no longer leaves an empty white bar.
 * FIX: Auto Fixer - File backups are stored as .wfbkp data files again (not .php), so the Malware Scanner no longer flags our own backups. Existing .wfbkp.php backups are migrated automatically. Thank you Tom and Masahiro.
 * IMPROVED: Tests - Permissions-Policy example now uses current header syntax and a shorter default that leaves fullscreen, autoplay, and encrypted media alone so embedded video keeps working. Thank you Lee.

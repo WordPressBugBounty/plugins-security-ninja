@@ -114,7 +114,7 @@ class Wf_Sn_Test_Descriptions {
 	}
 
 	/**
-	 * Structured guidance for AI context (Security Advisor). Uses same fragment HTML as the Tests UI.
+	 * Structured guidance for AI / abilities context. Uses same fragment HTML as the Tests UI.
 	 *
 	 * @param string $test_id Test slug.
 	 * @return array{title: string, short: string, guidance: string, caveats: string, fix_hints: string}
@@ -143,7 +143,7 @@ class Wf_Sn_Test_Descriptions {
 		$html  = self::get_description_html( $test_id );
 		$plain = '' !== $html ? self::get_plain_from_html( $html, $test_id ) : '';
 
-		$short_len = (int) apply_filters( 'wf_sn_ai_test_guidance_short_length', 400, $test_id );
+		$short_len = (int) apply_filters( 'wf_sn_test_guidance_short_length', 400, $test_id );
 		$short     = '';
 		if ( '' !== $plain && function_exists( 'mb_substr' ) ) {
 			$short = mb_substr( $plain, 0, max( 0, $short_len ), 'UTF-8' );
@@ -154,7 +154,7 @@ class Wf_Sn_Test_Descriptions {
 			$short = substr( $plain, 0, $short_len );
 		}
 
-		$max_guidance = (int) apply_filters( 'wf_sn_ai_test_guidance_max_chars', 6000, $test_id );
+		$max_guidance = (int) apply_filters( 'wf_sn_test_guidance_max_chars', 6000, $test_id );
 		if ( $max_guidance > 0 && '' !== $plain && function_exists( 'mb_strlen' ) && mb_strlen( $plain, 'UTF-8' ) > $max_guidance ) {
 			$plain = mb_substr( $plain, 0, $max_guidance, 'UTF-8' ) . ' …';
 		} elseif ( $max_guidance > 0 && '' !== $plain && strlen( $plain ) > $max_guidance ) {

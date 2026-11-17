@@ -134,62 +134,21 @@ class Wf_Sn_Security_Snapshot_Diff {
 	}
 
 	/**
-	 * Build diff for Overview: current cached snapshot vs latest AI report snapshot.
+	 * Build diff for Overview from the current cached snapshot.
+	 *
+	 * Previous AI-report snapshots are no longer produced. Returns no comparison
+	 * until another previous snapshot source exists.
 	 *
 	 * @return array{new: string[], improved: string[], needs_attention: string[], has_comparison: bool, empty_reason: string}
 	 */
 	public static function get_overview_diff() {
 		$current = Wf_Sn_Security_Snapshot::get_current();
-
-		$previous = null;
-		if ( class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor_Reports' ) ) {
-			$reports = \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor_Reports::get_reports( 1, 0, 'full_report' );
-			if ( ! empty( $reports[0]['snapshot'] ) ) {
-				$previous = Wf_Sn_Security_Snapshot::decode( $reports[0]['snapshot'] );
-			}
-		}
-
-		$diff = self::compare( $current, $previous );
+		$diff    = self::compare( $current, null );
 		if ( ! $diff['has_comparison'] ) {
-			$diff['empty_reason'] = 'no_report';
+			$diff['empty_reason'] = 'no_previous';
 		} else {
 			$diff['empty_reason'] = '';
 		}
-		return $diff;
-	}
-
-	/**
-	 * Build diff between two most recent AI report snapshots.
-	 *
-	 * @return array{new: string[], improved: string[], needs_attention: string[], has_comparison: bool, empty_reason: string}
-	 */
-	public static function get_report_diff() {
-		if ( ! class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor_Reports' ) ) {
-			return array(
-				'new'             => array(),
-				'improved'        => array(),
-				'needs_attention' => array(),
-				'has_comparison'  => false,
-				'empty_reason'    => 'no_module',
-			);
-		}
-
-		$reports = \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor_Reports::get_latest_two_full_reports();
-		if ( count( $reports ) < 2 ) {
-			return array(
-				'new'             => array(),
-				'improved'        => array(),
-				'needs_attention' => array(),
-				'has_comparison'  => false,
-				'empty_reason'    => count( $reports ) < 1 ? 'no_report' : 'one_report',
-			);
-		}
-
-		$current  = Wf_Sn_Security_Snapshot::decode( isset( $reports[0]['snapshot'] ) ? $reports[0]['snapshot'] : '' );
-		$previous = Wf_Sn_Security_Snapshot::decode( isset( $reports[1]['snapshot'] ) ? $reports[1]['snapshot'] : '' );
-
-		$diff = self::compare( $current, $previous );
-		$diff['empty_reason'] = $diff['has_comparison'] ? '' : 'no_snapshot';
 		return $diff;
 	}
 }

@@ -312,13 +312,10 @@ class Wf_sn_cf {
             if ( is_array( $validated_crawlers ) && in_array( $current_user_ip, $validated_crawlers, true ) ) {
                 $whitelisted_user = true;
             }
-            // Always check for bad queries (even for whitelisted users), but skip AJAX, cron, and admin requests
-            if ( !wp_doing_ajax() && !wp_doing_cron() && !is_admin() ) {
-                // Skip security checks for temporary login links
-                if ( self::is_temporary_login_link() ) {
-                    return;
-                    // Allow temporary login links through
-                }
+            // Scan front-end requests and admin-ajax.php. Skip cron and normal wp-admin screens.
+            // Login 2FA AJAX stays unscanned so the code step cannot be blocked.
+            // Temporary-login tokens are left out of the query scan inside check_bad_queries().
+            if ( !wp_doing_cron() && !(is_admin() && !wp_doing_ajax()) && !self::is_login_2fa_ajax() ) {
                 $bad_query = self::check_bad_queries();
                 if ( $bad_query !== false ) {
                     // Detects if we are importing
@@ -826,25 +823,28 @@ class Wf_sn_cf {
     }
 
     /**
-     * Checks for bad queries - CBQ - Taken with a little shame from BBQ - thank you for the superfast firewall
-     * Based on 8G Firewall by Jeff Starr - https://perishablepress.com/8g-blacklist/
+     * Login 2FA AJAX must not be blocked by the query filter.
      *
-     * @author  Lars Koudal
-     * @since   v0.0.1
-     * @version v1.0.0  Monday, December 21st, 2020.
-     * @access  public static
-     * @return  array
+     * @return bool
      */
+    private static function is_login_2fa_ajax() {
+        if ( !wp_doing_ajax() ) {
+            return false;
+        }
+        $action = ( isset( $_REQUEST['action'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['action'] ) ) : '' );
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Action name only, used to skip the query filter.
+        return in_array( $action, array(
+            'secnin_generate_qr_code',
+            'secnin_skip_2fa',
+            'secnin_verify_2fa_code',
+            'secnin_send_2fa_email'
+        ), true );
+    }
+
     /**
-     * Check for suspicious queries and patterns
+     * Check for suspicious queries and patterns.
      *
-     * @author  Lars Koudal
-     * @since   v0.0.1
-     * @version v1.0.0  Monday, December 21st, 2020.
-     * @version v1.0.1  Monday, January 13th, 2025 - Added REST API protection
-     * @version v1.0.2  Tuesday, January 14th, 2025 - Improved REST API protection for booking plugins
-     * @access  public static
-     * @return  array|false Array with match details or false if no match
+     * @return array|false Array with match details or false if no match.
      */
     public static function check_bad_queries() {
         if ( apply_filters( 'wf_sn_cf_skip_bad_query_check', false ) ) {
@@ -875,6 +875,23 @@ class Wf_sn_cf {
         }
         if ( isset( $_SERVER['QUERY_STRING'] ) && !empty( $_SERVER['QUERY_STRING'] ) ) {
             $query_string_string = $_SERVER['QUERY_STRING'];
+            if ( !function_exists( 'secnin_waf_query_without_temp_login_params' ) ) {
+                $login_related = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/secnin-waf-login-related.php';
+                if ( is_readable( $login_related ) ) {
+                    require_once $login_related;
+                }
+            }
+            if ( function_exists( 'secnin_waf_query_without_temp_login_params' ) ) {
+                $temp_file = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/class-wf-sn-cf-temp-login.php';
+                if ( !class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Temp_Login', false ) && is_readable( $temp_file ) ) {
+                    require_once $temp_file;
+                }
+                $temp_rules = array();
+                if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Temp_Login', false ) ) {
+                    $temp_rules = Wf_Sn_Cf_Temp_Login::get_active_parameter_rules();
+                }
+                $query_string_string = secnin_waf_query_without_temp_login_params( $query_string_string, $temp_rules );
+            }
         }
         if ( isset( $_SERVER['HTTP_USER_AGENT'] ) && !empty( $_SERVER['HTTP_USER_AGENT'] ) ) {
             $user_agent_string = $_SERVER['HTTP_USER_AGENT'];

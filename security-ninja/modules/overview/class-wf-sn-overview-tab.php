@@ -17,13 +17,13 @@ class WF_SN_Overview_Tab {
 	<div class="sn-overview-container">
 		<?php 
         self::render_card_test_scores();
-        self::render_card_ai_advisor();
         self::render_card_next_actions();
         self::render_card_what_changed();
         self::render_card_vulnerabilities();
         self::render_card_updates();
         self::render_card_firewall();
         self::render_card_quick_actions();
+        self::render_card_abilities_settings();
         self::render_card_upgrade_pro();
         ?>
 	</div>
@@ -92,67 +92,59 @@ class WF_SN_Overview_Tab {
     }
 
     /**
-     * AI Security Advisor card (optional layer).
+     * Abilities exposure setting (Save required, default off).
      */
-    private static function render_card_ai_advisor() : void {
-        if ( !apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
+    private static function render_card_abilities_settings() : void {
+        if ( !class_exists( __NAMESPACE__ . '\\Wf_Sn_Abilities', false ) ) {
             return;
         }
-        if ( !class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor' ) ) {
-            return;
+        $saved = Wf_Sn_Abilities::get_saved_value();
+        $docs_url = Utils::generate_sn_web_link( 'connected_ai_docs', '/docs/connected-ai-tools/' );
+        $mcp_url = rest_url( 'mcp/mcp-adapter-default-server' );
+        $mcp_active = false;
+        if ( !function_exists( 'is_plugin_active' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
         }
-        $ai = \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor::get_card_state();
-        $advisor_url = $ai['advisor_url'];
-        $plugin_name = \WPSecurityNinja\Plugin\Utils::get_branded_plugin_name();
-        echo '<div class="sncard sncard-ai-advisor">';
-        echo '<h3><span class="dashicons dashicons-admin-generic"></span> ' . esc_html__( 'AI Security Advisor', 'security-ninja' ) . '</h3>';
-        echo '<p class="description">' . esc_html( sprintf( 
-            /* translators: %s: plugin display name */
-            __( '%s scans your site. The AI Advisor explains what changed, what matters, and what to fix first.', 'security-ninja' ),
-            $plugin_name
-         ) ) . '</p>';
-        if ( 1 === (int) $ai['state'] ) {
-            echo '<p>' . esc_html__( 'The AI Security Advisor will be available when you update to WordPress 7. You will be able to get an AI-powered security review using WordPress AI Connectors.', 'security-ninja' ) . '</p>';
-            echo '<p class="description">' . esc_html( sprintf( 
-                /* translators: %s: plugin display name */
-                __( 'AI is not required. %s still works fully without it.', 'security-ninja' ),
-                $plugin_name
-             ) ) . '</p>';
-        } elseif ( 2 === (int) $ai['state'] ) {
-            if ( !empty( $ai['last_reviewed'] ) ) {
-                echo '<p>' . esc_html__( 'Last reviewed', 'security-ninja' ) . ' ' . esc_html( $ai['last_reviewed'] ) . ' ' . esc_html__( 'ago', 'security-ninja' ) . '.</p>';
-                if ( !empty( $ai['teaser'] ) ) {
-                    echo '<div class="wf-sn-ai-teaser">' . wp_kses_post( wpautop( esc_html( $ai['teaser'] ) ) ) . '</div>';
-                }
-                if ( !empty( $ai['schedule_enabled'] ) && !empty( $ai['schedule_status'] ) ) {
-                    echo '<p class="description">' . esc_html( $ai['schedule_status'] ) . '</p>';
-                }
-                echo '<div class="secscore-link sn-overview-ai-actions">';
-                echo '<a href="' . esc_url( $advisor_url ) . '" class="button snbtn">' . esc_html__( 'View latest review', 'security-ninja' ) . '</a>';
-                echo '</div>';
-            } else {
-                echo '<p>' . esc_html__( 'Get a plain-English security review based on your scans, firewall activity, vulnerabilities, and login events.', 'security-ninja' ) . '</p>';
-                echo '<p class="description">' . esc_html__( 'Recommended before first review: run security tests, vulnerability scan, core scanner, and enable firewall/event logging.', 'security-ninja' ) . '</p>';
-                echo '<div class="secscore-link sn-overview-ai-actions">';
-                echo '<a href="' . esc_url( Wf_Sn_Admin_Links::url( 'tests' ) ) . '" class="button snbtn">' . esc_html__( 'Run recommended scans', 'security-ninja' ) . '</a> ';
-                echo '<a href="' . esc_url( $advisor_url ) . '" class="button button-primary snbtn">' . esc_html__( 'Generate AI review', 'security-ninja' ) . '</a>';
-                echo '</div>';
-            }
-        } else {
-            echo '<p>' . esc_html( sprintf( 
-                /* translators: %s: plugin display name */
-                __( 'Optional: Get a plain-English review of your site security based on %s\'s latest findings.', 'security-ninja' ),
-                $plugin_name
-             ) ) . '</p>';
-            echo '<p class="description">' . esc_html( sprintf( 
-                /* translators: %s: plugin display name */
-                __( 'AI is not required. %s still works fully without it.', 'security-ninja' ),
-                $plugin_name
-             ) ) . '</p>';
-            echo '<div class="secscore-link sn-overview-ai-actions">';
-            echo '<a href="' . esc_url( $advisor_url ) . '" class="button snbtn">' . esc_html__( 'Set up AI Advisor', 'security-ninja' ) . '</a>';
-            echo '</div>';
+        if ( function_exists( 'is_plugin_active' ) ) {
+            $mcp_active = is_plugin_active( 'mcp-adapter/mcp-adapter.php' );
         }
+        echo '<div class="sncard settings-card sncard-abilities-settings">';
+        echo '<h3><span class="dashicons dashicons-rest-api"></span> ' . esc_html__( 'Connected AI tools (MCP)', 'security-ninja' ) . '</h3>';
+        echo '<p class="description">' . esc_html__( 'When enabled, AI clients can read security findings through WordPress Abilities. That includes MCP clients such as the official MCP Adapter, plus Cursor, Claude, WPVibe, and similar. Only administrators can discover or run these abilities. Nothing is sent until a tool asks. Default is off.', 'security-ninja' ) . '</p>';
+        echo '<p><strong>' . esc_html__( 'What Free can answer', 'security-ninja' ) . '</strong></p>';
+        echo '<ul class="ul-disc">';
+        echo '<li>' . esc_html__( 'Failed and warning Security Tests, with a short explanation', 'security-ninja' ) . '</li>';
+        echo '<li>' . esc_html__( 'Open vulnerabilities from the Vulnerability Scanner', 'security-ninja' ) . '</li>';
+        echo '<li>' . esc_html__( 'Core files that are modified, missing, or unknown', 'security-ninja' ) . '</li>';
+        echo '</ul>';
+        echo '<p><strong>' . esc_html__( 'How to connect a client', 'security-ninja' ) . '</strong></p>';
+        echo '<ol>';
+        echo '<li>' . esc_html__( 'Install and activate the official MCP Adapter plugin on this site.', 'security-ninja' ) . '</li>';
+        echo '<li>' . esc_html__( 'Create an Application Password for an administrator (Users → Profile).', 'security-ninja' ) . '</li>';
+        echo '<li>' . esc_html__( 'Point your AI client at this MCP endpoint:', 'security-ninja' ) . ' <code>' . esc_html( $mcp_url ) . '</code></li>';
+        echo '</ol>';
+        if ( !$mcp_active ) {
+            echo '<p class="description"><strong>' . esc_html__( 'MCP Adapter is not active on this site yet.', 'security-ninja' ) . '</strong> ';
+            echo esc_html__( 'Security Ninja registers abilities. The MCP Adapter plugin exposes them to AI clients.', 'security-ninja' ) . '</p>';
+        }
+        echo '<p class="description"><a href="' . esc_url( $docs_url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Full setup guide (Cursor, Claude, Application Password)', 'security-ninja' ) . '</a></p>';
+        echo '<form method="post" action="' . esc_url( admin_url( 'options.php' ) ) . '">';
+        settings_fields( 'wf_sn_abilities' );
+        echo '<div class="wf-sn-abilities-toggle-row">';
+        echo '<label for="wf_sn_abilities_enabled"><strong>' . esc_html__( 'Let MCP and other AI tools read security findings', 'security-ninja' ) . '</strong></label> ';
+        Utils::create_toggle_switch( 'wf_sn_abilities_enabled', array(
+            'value'       => 1,
+            'saved_value' => ( $saved ? 1 : 0 ),
+            'option_key'  => 'wf_sn_abilities_enabled',
+        ) );
+        echo '</div>';
+        submit_button(
+            __( 'Save Changes', 'security-ninja' ),
+            'primary',
+            'submit',
+            true
+        );
+        echo '</form>';
         echo '</div>';
     }
 
@@ -176,37 +168,23 @@ class WF_SN_Overview_Tab {
             }
             echo '</ol>';
         }
-        if ( class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor' ) && apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-            $ai = \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor::get_card_state();
-            if ( 2 === (int) $ai['state'] && !empty( $ai['has_connectors'] ) ) {
-                echo '<p class="sn-next-actions-ai-link"><a href="' . esc_url( $ai['advisor_url'] ) . '">' . esc_html__( 'Ask AI to explain priorities', 'security-ninja' ) . '</a></p>';
-            }
-        }
         echo '</div>';
     }
 
     /**
-     * What changed card (deterministic diff vs last AI report snapshot).
+     * What changed card (deterministic snapshot comparison when available).
      */
     private static function render_card_what_changed() : void {
         $diff = Wf_Sn_Security_Snapshot_Diff::get_overview_diff();
         echo '<div class="sncard sncard-what-changed">';
         echo '<h3><span class="dashicons dashicons-update"></span> ' . esc_html__( 'What changed', 'security-ninja' ) . '</h3>';
-        if ( 'no_report' === $diff['empty_reason'] || !$diff['has_comparison'] ) {
+        if ( !$diff['has_comparison'] ) {
             echo '<p>' . esc_html__( 'No previous comparison is available yet.', 'security-ninja' ) . '</p>';
-            echo '<p class="description">' . esc_html__( 'Run a fresh AI review now. Future reports will show what improved, what changed, and what still needs attention.', 'security-ninja' ) . '</p>';
-            if ( class_exists( 'WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor' ) && apply_filters( 'wf_sn_ai_advisor_enabled', true ) ) {
-                $ai = \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor::get_card_state();
-                if ( 2 === (int) $ai['state'] ) {
-                    echo '<p><a href="' . esc_url( $ai['advisor_url'] ) . '" class="button snbtn">' . esc_html__( 'Generate AI review', 'security-ninja' ) . '</a></p>';
-                }
-            }
+            echo '<p class="description">' . esc_html__( 'Keep running scans. When a previous security snapshot exists, this card shows what improved and what still needs attention.', 'security-ninja' ) . '</p>';
             echo '</div>';
             return;
         }
         self::render_diff_buckets( $diff );
-        $details_url = admin_url( 'admin.php?page=wf-sn-advisor' );
-        echo '<p><a href="' . esc_url( $details_url ) . '" class="button-link">' . esc_html__( 'View details in AI Advisor', 'security-ninja' ) . '</a></p>';
         echo '</div>';
     }
 
@@ -230,7 +208,7 @@ class WF_SN_Overview_Tab {
             echo '</ul>';
         }
         if ( empty( $diff['new'] ) && empty( $diff['improved'] ) && empty( $diff['needs_attention'] ) ) {
-            echo '<p>' . esc_html__( 'No significant changes detected since your last AI review.', 'security-ninja' ) . '</p>';
+            echo '<p>' . esc_html__( 'No significant changes detected since your last scan.', 'security-ninja' ) . '</p>';
         }
     }
 

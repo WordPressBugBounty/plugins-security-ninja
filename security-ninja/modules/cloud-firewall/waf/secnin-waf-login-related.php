@@ -115,3 +115,87 @@ if ( ! function_exists( 'secnin_waf_is_login_related_request' ) ) {
 		return false;
 	}
 }
+
+if ( ! function_exists( 'secnin_waf_query_without_temp_login_params' ) ) {
+	/**
+	 * Query string with temporary-login parameters removed.
+	 *
+	 * Those plugins put a token in the query. The token is not executed. The rest
+	 * of the query is still scanned. Parameters are removed only when the active
+	 * rule's names are actually present, so a normal "token" parameter is kept.
+	 *
+	 * @param string $query_string Raw QUERY_STRING.
+	 * @param array  $rules        Active temp-login rules (param, optional requires, optional prefix).
+	 * @return string
+	 */
+	function secnin_waf_query_without_temp_login_params( $query_string, $rules ) {
+		$query_string = (string) $query_string;
+		if ( '' === $query_string || ! is_array( $rules ) || ! $rules ) {
+			return $query_string;
+		}
+
+		$parts = explode( '&', $query_string );
+		$names = array();
+		foreach ( $parts as $part ) {
+			if ( '' === $part ) {
+				continue;
+			}
+			$eq      = strpos( $part, '=' );
+			$raw_name = ( false === $eq ) ? $part : substr( $part, 0, $eq );
+			$names[] = rawurldecode( $raw_name );
+		}
+
+		$drop = array();
+		foreach ( $rules as $rule ) {
+			if ( ! is_array( $rule ) || empty( $rule['param'] ) ) {
+				continue;
+			}
+			$param = (string) $rule['param'];
+			if ( ! empty( $rule['prefix'] ) ) {
+				foreach ( $names as $name ) {
+					if ( 0 === strpos( $name, $param ) && strlen( $name ) > strlen( $param ) ) {
+						$drop[ $name ] = true;
+					}
+				}
+				continue;
+			}
+			if ( ! in_array( $param, $names, true ) ) {
+				continue;
+			}
+			$requires = isset( $rule['requires'] ) && is_array( $rule['requires'] ) ? $rule['requires'] : array();
+			$complete = true;
+			foreach ( $requires as $required ) {
+				if ( ! in_array( (string) $required, $names, true ) ) {
+					$complete = false;
+					break;
+				}
+			}
+			if ( ! $complete ) {
+				continue;
+			}
+			$drop[ $param ] = true;
+			foreach ( $requires as $required ) {
+				$drop[ (string) $required ] = true;
+			}
+		}
+
+		if ( ! $drop ) {
+			return $query_string;
+		}
+
+		$kept = array();
+		foreach ( $parts as $part ) {
+			if ( '' === $part ) {
+				continue;
+			}
+			$eq   = strpos( $part, '=' );
+			$name = rawurldecode( ( false === $eq ) ? $part : substr( $part, 0, $eq ) );
+			if ( isset( $drop[ $name ] ) ) {
+				continue;
+			}
+			$kept[] = $part;
+		}
+
+		return implode( '&', $kept );
+	}
+}

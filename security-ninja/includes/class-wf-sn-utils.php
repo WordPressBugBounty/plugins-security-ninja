@@ -728,6 +728,17 @@ class Utils {
     }
 
     /**
+     * Modules whose allowlisted key replaces a scalar option value (not an array option).
+     *
+     * @return array<string, string> module => key
+     */
+    public static function get_mainwp_scalar_option_modules() {
+        return array(
+            'abilities' => 'enabled',
+        );
+    }
+
+    /**
      * Apply allowlisted Security Ninja settings from MainWP (changed keys only).
      *
      * @param array $post_data Request payload from MainWP.
@@ -762,6 +773,7 @@ class Utils {
         $allow = self::get_mainwp_settings_allowlist();
         $map = self::get_mainwp_settings_option_map();
         $whole_option = self::get_mainwp_whole_option_modules();
+        $scalar_option = self::get_mainwp_scalar_option_modules();
         $fixes_option_key = ( isset( $map['fixes'] ) ? $map['fixes'] : 'wf_sn_fixes' );
         $previous_fixes = get_option( $fixes_option_key, array() );
         if ( !is_array( $previous_fixes ) ) {
@@ -776,6 +788,27 @@ class Utils {
             $option_key = $map[$module];
             $module_allow = ( isset( $allow[$module] ) ? $allow[$module] : array() );
             $is_whole = isset( $whole_option[$module] );
+            $is_scalar = isset( $scalar_option[$module] );
+            if ( $is_scalar ) {
+                $expected_key = $scalar_option[$module];
+                foreach ( $keys as $key => $raw_value ) {
+                    $key = sanitize_key( $key );
+                    if ( $key !== $expected_key || !isset( $module_allow[$key] ) ) {
+                        $response['skipped'][] = $module . '.' . $key;
+                        continue;
+                    }
+                    $type = $module_allow[$key];
+                    $value = self::sanitize_mainwp_setting_value(
+                        $type,
+                        $raw_value,
+                        $module,
+                        $key
+                    );
+                    update_option( $option_key, $value, false );
+                    $response['applied'][] = $module . '.' . $key;
+                }
+                continue;
+            }
             if ( $is_whole ) {
                 $expected_key = $whole_option[$module];
                 foreach ( $keys as $key => $raw_value ) {
@@ -1053,6 +1086,9 @@ class Utils {
             'core_scanner'     => array(
                 'user_ignore' => 'path_list',
             ),
+            'abilities'        => array(
+                'enabled' => 'bool',
+            ),
         );
     }
 
@@ -1073,6 +1109,7 @@ class Utils {
             'fixes'            => $fixes_key,
             'malware_scanner'  => 'wf_sn_ms_whitelist',
             'core_scanner'     => 'wf_sn_cs_user_ignore',
+            'abilities'        => 'wf_sn_abilities_enabled',
         );
     }
 
@@ -1463,10 +1500,11 @@ class Utils {
      *
      * Allowed utm_content values:
      * Upgrades: firewall_upgrade, events_logger_upgrade, malware_upgrade,
-     *   scheduler_upgrade, ai_advisor_upgrade, core_scanner_upgrade, whitelabel_upgrade
+     *   scheduler_upgrade, core_scanner_upgrade, whitelabel_upgrade
      * Learn more: firewall_learn_more, events_logger_learn_more
-     * Docs: malware_docs, core_scanner_docs, ai_advisor_docs, scheduler_docs,
-     *   security_tests_docs, wizard_docs, wizard_help, sidebar_docs
+     * Docs: malware_docs, core_scanner_docs, scheduler_docs,
+     *   security_tests_docs, wizard_docs, wizard_help, sidebar_docs,
+     *   connected_ai_docs
      * Sidebar/overview: sidebar_article, sidebar_upgrade, sidebar_trial,
      *   overview_upgrade, overview_trial
      * Campaigns: dashboard_bfcm, sidebar_bfcm, email_vuln_bfcm, dashboard_xmas,
@@ -1720,10 +1758,6 @@ class Utils {
         $table_name = $wpdb->prefix . 'wf_sn_el';
         $sql = "CREATE TABLE {$table_name} (\n\t\t\t\tid bigint(20) unsigned NOT NULL AUTO_INCREMENT,\n\t\t\t\ttimestamp datetime NOT NULL,\n\t\t\t\tip varchar(39) NOT NULL,\n\t\t\t\tuser_agent varchar(255) NOT NULL,\n\t\t\t\tuser_id int(10) unsigned NOT NULL,\n\t\t\t\tmodule varchar(32) NOT NULL,\n\t\t\t\taction varchar(64) NOT NULL,\n\t\t\t\tdescription text NOT NULL,\n\t\t\t\traw_data blob NOT NULL,\n\t\t\t\tPRIMARY KEY  (id)\n\t\t\t) {$charset};";
         dbDelta( $sql );
-        // AI Advisor reports (when module is loaded)
-        if ( class_exists( '\\WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor_Reports' ) ) {
-            \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor_Reports::ensure_table();
-        }
         // Firewall - local list of blocked IPs (free feature)
         $table_name = $wpdb->prefix . 'wf_sn_cf_bl_ips';
         $sql = "CREATE TABLE {$table_name} (\n\t\t\t\ttid datetime NOT NULL DEFAULT NOW(),\n\t\t\t\tip varchar(46) NOT NULL,\n\t\t\t\treason varchar(255) NOT NULL,\n\t\t\t\tPRIMARY KEY  (ip),\n\t\t\t\tKEY tid (tid)\n\t\t\t) {$charset};";
@@ -2063,9 +2097,6 @@ class Utils {
             return;
         }
         global $wpdb;
-        if ( class_exists( '\\WPSecurityNinja\\Plugin\\AiAdvisor\\Wf_Sn_Ai_Advisor', false ) ) {
-            \WPSecurityNinja\Plugin\AiAdvisor\Wf_Sn_Ai_Advisor::clear_history();
-        }
         $table_names = array(
             $wpdb->prefix . 'wf_sn_tests',
             $wpdb->prefix . 'wf_sn_el',
@@ -2093,6 +2124,7 @@ class Utils {
             'wf_sn_site_id',
             'wf_sn_ai_advisor',
             'wf_sn_ai_reevaluate_pending',
+            'wf_sn_abilities_enabled',
             'wf_sn_cf',
             'wf_sn_cf_ips',
             'wf_sn_cf_vl',

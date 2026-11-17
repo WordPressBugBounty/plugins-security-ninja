@@ -51,7 +51,6 @@ class Wf_Sn_Admin_Links {
             'login'           => self::tab_url( 'sn_login' ),
             'malware'         => self::tab_url( 'sn_malware' ),
             'scheduler'       => self::tab_url( 'sn_schedule' ),
-            'advisor'         => admin_url( 'admin.php?page=wf-sn-advisor' ),
             'wizard'          => admin_url( 'admin.php?page=security-ninja-wizard' ),
             'updates'         => admin_url( 'update-core.php' ),
         );

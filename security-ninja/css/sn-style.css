@@ -2027,12 +2027,6 @@ max-width: 200px;
   box-sizing: border-box;
 }
 
-/* Security Advisor submenu — same horizontal/top spacing as main Security Ninja screen */
-.wf-sn_page_wf-sn-advisor .wrap,
-.security-ninja_page_wf-sn-advisor .wrap {
-  margin: 10px 2px 0 2px;
-}
-
 .wf-sn-title h2 img {
   max-height: 60px;
   margin: 0 auto;
@@ -3267,13 +3261,6 @@ body.wf-sn_page_security-ninja-wizard #wpfooter {
   margin-bottom: 1em;
 }
 
-.sn-overview-ai-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
 .sn-quick-actions-grid {
   display: flex;
   flex-wrap: wrap;
@@ -3284,9 +3271,26 @@ body.wf-sn_page_security-ninja-wizard #wpfooter {
   margin-top: 0;
 }
 
+.sncard-abilities-settings .wf-sn-abilities-toggle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 8px;
+}
+
+.sncard-abilities-settings .wf-sn-abilities-toggle-row label {
+  margin: 0;
+}
+
+.sncard-abilities-settings .submit {
+  margin-top: 8px;
+  margin-bottom: 0;
+  padding-top: 0;
+}
+
 @media screen and (max-width: 782px) {
-  .sn-quick-actions-grid .button,
-  .sn-overview-ai-actions .button {
+  .sn-quick-actions-grid .button {
     width: 100%;
     text-align: center;
     justify-content: center;

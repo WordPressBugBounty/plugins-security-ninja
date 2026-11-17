@@ -1,6 +1,6 @@
 <?php
 /**
- * Deterministic security fact snapshot for comparisons and AI reports.
+ * Deterministic security fact snapshot for Overview comparisons (What changed).
  *
  * @package Security_Ninja
  */

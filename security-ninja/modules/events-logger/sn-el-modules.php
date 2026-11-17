@@ -1129,6 +1129,43 @@ class wf_sn_el_modules extends wf_sn_el {
                     $desc = esc_html__( 'Manual vulnerability scan completed.', 'security-ninja' );
                 }
                 break;
+            case 'connected_ai_enabled':
+                $desc = esc_html__( 'Connected AI tools enabled. MCP clients can read security findings.', 'security-ninja' );
+                break;
+            case 'connected_ai_disabled':
+                $desc = esc_html__( 'Connected AI tools disabled. MCP clients can no longer read security findings.', 'security-ninja' );
+                break;
+            case 'connected_ai_execute':
+                $ability = '';
+                if ( isset( $params['ability'] ) && is_string( $params['ability'] ) ) {
+                    $ability = $params['ability'];
+                } elseif ( isset( $params[1] ) && is_string( $params[1] ) ) {
+                    $ability = $params[1];
+                }
+                $client = '';
+                if ( isset( $params['client_name'] ) && is_string( $params['client_name'] ) ) {
+                    $client = $params['client_name'];
+                    if ( isset( $params['client_version'] ) && is_string( $params['client_version'] ) && '' !== $params['client_version'] ) {
+                        $client .= ' ' . $params['client_version'];
+                    }
+                }
+                if ( $client && $ability ) {
+                    $desc = sprintf( 
+                        /* translators: 1: MCP client name, 2: ability name */
+                        esc_html__( '%1$s read %2$s.', 'security-ninja' ),
+                        esc_html( $client ),
+                        esc_html( $ability )
+                     );
+                } elseif ( $ability ) {
+                    $desc = sprintf( 
+                        /* translators: %s: ability name, e.g. security-ninja/get-failed-tests */
+                        esc_html__( 'AI client read %s.', 'security-ninja' ),
+                        esc_html( $ability )
+                     );
+                } else {
+                    $desc = esc_html__( 'AI client read security findings.', 'security-ninja' );
+                }
+                break;
             default:
                 $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
         }

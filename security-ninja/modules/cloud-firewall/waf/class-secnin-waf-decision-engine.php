@@ -149,16 +149,17 @@ class Secnin_Waf_Decision_Engine {
 		}
 
 		if ( $this->is_temporary_login_request() ) {
+			// Keep the login link. Query rules still run, with those parameters removed.
 			$decision->mark( 'temporary_login' );
-			$decision->mark( 'query_filter' );
-			return $decision;
 		}
 
 		if ( ! empty( $this->config['filterqueries'] ) ) {
 			if ( ! empty( $this->config['skip_query_filter'] ) ) {
 				return $decision;
 			}
-			if ( $this->is_wp_context_skip() || $this->is_allowed_2fa_ajax() || ! empty( $this->flags['is_admin'] ) || ! empty( $this->flags['is_ajax'] ) ) {
+			// Dashboard screens and cron are skipped. admin-ajax.php is scanned.
+			// The four 2FA login actions stay skipped so a code step cannot be blocked.
+			if ( $this->is_wp_context_skip() || $this->is_allowed_2fa_ajax() || ! empty( $this->flags['is_admin'] ) ) {
 				$decision->mark( 'query_filter' );
 				return $decision;
 			}
@@ -404,7 +405,10 @@ class Secnin_Waf_Decision_Engine {
 	}
 
 	/**
-	 * Skip 8G query filtering for admin / AJAX / cron request URIs (matches legacy).
+	 * Skip 8G query filtering for wp-admin screens and cron.
+	 *
+	 * admin-ajax.php is under /wp-admin/ but is not skipped here. It is scanned
+	 * like a front-end request. Login 2FA actions are skipped separately.
 	 *
 	 * @return bool
 	 */
@@ -413,10 +417,10 @@ class Secnin_Waf_Decision_Engine {
 		if ( '' === $uri ) {
 			return false;
 		}
-		if ( false !== strpos( $uri, '/wp-admin/' ) ) {
-			return true;
-		}
 		if ( false !== strpos( $uri, 'admin-ajax.php' ) ) {
+			return false;
+		}
+		if ( false !== strpos( $uri, '/wp-admin/' ) ) {
 			return true;
 		}
 		if ( false !== strpos( $uri, 'wp-cron.php' ) ) {
@@ -508,6 +512,10 @@ class Secnin_Waf_Decision_Engine {
 
 		$request_uri  = isset( $this->server['REQUEST_URI'] ) ? (string) $this->server['REQUEST_URI'] : '';
 		$query_string = isset( $this->server['QUERY_STRING'] ) ? (string) $this->server['QUERY_STRING'] : '';
+		$temp_rules   = isset( $this->config['temp_login_params'] ) && is_array( $this->config['temp_login_params'] ) ? $this->config['temp_login_params'] : array();
+		if ( function_exists( 'secnin_waf_query_without_temp_login_params' ) ) {
+			$query_string = secnin_waf_query_without_temp_login_params( $query_string, $temp_rules );
+		}
 		$user_agent   = isset( $this->server['HTTP_USER_AGENT'] ) ? (string) $this->server['HTTP_USER_AGENT'] : '';
 		$referrer     = isset( $this->server['HTTP_REFERER'] ) ? (string) $this->server['HTTP_REFERER'] : '';
 
