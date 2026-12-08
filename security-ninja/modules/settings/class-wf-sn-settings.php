@@ -306,6 +306,7 @@ class Wf_Sn_Settings {
 					'blockadminlogin'               => 0,
 					'change_login_url'              => 0,
 					'rename_login_redirect_home'    => 0,
+			'rename_login_blocked_message' => '',
 					'new_login_url'                 => 'my-login',
 					'unblock_url'                   => '',
 					'2fa_enabled'                   => false,

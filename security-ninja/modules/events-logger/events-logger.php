@@ -1565,6 +1565,65 @@ class Wf_Sn_El {
     }
 
     /**
+     * Build labeled HTML details for one Events Logger report email row.
+     *
+     * Only includes fields available on the stored event (plus optional country
+     * lookup when Geolocation returns a known country).
+     *
+     * @param object $event         Event row from wf_sn_el.
+     * @param array  $country_cache IP => country name cache for the current send.
+     * @return string HTML for the Event Details cell.
+     */
+    private static function format_email_report_event_details( $event, &$country_cache = array() ) {
+        $lines = array();
+        $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'Description:', 'security-ninja' ), esc_html( (string) $event->description ) );
+        if ( !empty( $event->action ) ) {
+            $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'Event type:', 'security-ninja' ), esc_html( (string) $event->action ) );
+        }
+        $module = str_replace( array('_', '-', 'ninja'), array(' ', ' ', 'Ninja'), ucfirst( (string) $event->module ) );
+        $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'Module:', 'security-ninja' ), esc_html( $module ) );
+        if ( !empty( $event->user_id ) ) {
+            $user_info = get_userdata( (int) $event->user_id );
+            if ( $user_info ) {
+                $role_list = ( !empty( $user_info->roles ) ? implode( ', ', $user_info->roles ) : '' );
+                $user_line = esc_html( $user_info->user_login );
+                if ( '' !== $role_list ) {
+                    $user_line .= ' (' . esc_html( $role_list ) . ')';
+                }
+            } else {
+                $user_line = esc_html__( 'User deleted', 'security-ninja' );
+            }
+        } elseif ( !empty( $event->user_agent ) && 0 === strpos( (string) $event->user_agent, 'WordPress/' ) ) {
+            $user_line = esc_html__( 'WP cron', 'security-ninja' );
+        } else {
+            $user_line = esc_html__( 'Anonymous user', 'security-ninja' );
+        }
+        $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'User:', 'security-ninja' ), $user_line );
+        if ( isset( $event->ip ) && '' !== (string) $event->ip ) {
+            $ip = (string) $event->ip;
+            $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'IP:', 'security-ninja' ), esc_html( $ip ) );
+            $country_name = '';
+            if ( isset( $country_cache[$ip] ) ) {
+                $country_name = $country_cache[$ip];
+            } else {
+                $country_cache[$ip] = '';
+                // Local GeoIP only (no remote API). Skip private/reserved addresses.
+                $is_public_ip = false !== filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE );
+                if ( $is_public_ip ) {
+                }
+                $country_name = $country_cache[$ip];
+            }
+            if ( '' !== $country_name ) {
+                $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'Country:', 'security-ninja' ), esc_html( $country_name ) );
+            }
+        }
+        if ( !empty( $event->user_agent ) ) {
+            $lines[] = sprintf( '<strong>%s</strong> %s', esc_html__( 'User agent:', 'security-ninja' ), esc_html( (string) $event->user_agent ) );
+        }
+        return implode( '<br>', $lines );
+    }
+
+    /**
      * send email reports based on user's preferences
      *
      * @author  Lars Koudal
@@ -1576,6 +1635,25 @@ class Wf_Sn_El {
      * @return  void
      */
     public static function send_email_reports( $last_id ) {
+        static $in_progress = false;
+        if ( $in_progress ) {
+            return false;
+        }
+        $in_progress = true;
+        try {
+            return self::do_send_email_reports( $last_id );
+        } finally {
+            $in_progress = false;
+        }
+    }
+
+    /**
+     * Build and send the Events Logger email report.
+     *
+     * @param mixed $last_id Latest event id.
+     * @return bool|void
+     */
+    private static function do_send_email_reports( $last_id ) {
         global $wpdb;
         $body = '';
         if ( !isset( self::$options ) || !is_array( self::$options ) || !isset( self::$options['email_reports'] ) || !self::$options['email_reports'] || !$last_id ) {
@@ -1602,18 +1680,23 @@ class Wf_Sn_El {
             self::$options['last_reported_event'] = $events[0]->id;
             update_option( 'wf_sn_el', self::$options, false );
             $admin_url = admin_url( 'admin.php?page=wf-sn#sn_logger' );
-            // if ($admin_url = SecNin_Rename_WP_Login::new_login_slug()) {
-            //  $admin_url = trailingslashit(site_url( $admin_url)) . 'admin.php?page=wf-sn#sn_logger';
-            // }
+            $site_url = home_url( '/' );
+            $tz_label = ( function_exists( 'wp_timezone_string' ) ? wp_timezone_string() : (string) get_option( 'timezone_string' ) );
+            if ( '' === $tz_label ) {
+                $tz_label = 'UTC';
+            }
             $headers = array('Content-Type: text/html; charset=UTF-8');
-            $body .= sprintf(
-                // translators: %1$s: site name, %2$s: opening link tag, %3$s: closing link tag, %4$s: line break
-                __( 'Recent events on %1$s: %2$s(more details are available in WordPress admin)%3$s%4$s', 'security-ninja' ),
+            $body .= sprintf( '<p>%s</p><p>%s</p>', sprintf( 
+                /* translators: 1: site name, 2: site URL */
+                esc_html__( 'Recent events on %1$s (%2$s).', 'security-ninja' ),
                 esc_html( get_bloginfo( 'name' ) ),
+                esc_html( $site_url )
+             ), sprintf( 
+                /* translators: %1$s: opening link tag, %2$s: closing link tag */
+                esc_html__( 'More details are available in %1$sWordPress admin%2$s.', 'security-ninja' ),
                 '<a href="' . esc_url( $admin_url ) . '">',
-                '</a>',
-                '<br>'
-            );
+                '</a>'
+             ) );
             // Add email-friendly responsive table styles
             $body .= '
 			<table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
@@ -1624,43 +1707,22 @@ class Wf_Sn_El {
 					</tr>
 				</thead>
 				<tbody>';
+            $country_cache = array();
             foreach ( $events as $event ) {
-                $user = '';
-                if ( $event->user_id ) {
-                    $user_info = get_userdata( $event->user_id );
-                    if ( $user_info ) {
-                        $user = '<strong>' . esc_html( $user_info->user_nicename ) . '</strong>';
-                        $user .= ' (' . esc_html( implode( ', ', $user_info->roles ) ) . ')';
-                    } else {
-                        $user = '<strong>' . __( 'user deleted', 'security-ninja' ) . '</strong>';
-                    }
-                } elseif ( substr( $event->user_agent, 0, 10 ) === 'WordPress/' ) {
-                    $user = '<strong>' . __( 'WP cron', 'security-ninja' ) . '</strong>';
-                } else {
-                    $user = '<strong>' . __( 'Anonymous user', 'security-ninja' ) . '</strong>';
-                }
-                if ( '' !== $event->ip ) {
-                    $user .= ' (' . esc_html( $event->ip ) . ')';
-                }
-                $module = str_replace( array('_', '-', 'ninja'), array(' ', ' ', 'Ninja'), ucfirst( $event->module ) );
-                // Format the timestamp according to WP settings
-                $timestamp = sprintf( '%s<br><span style="color: #666; font-size: 0.9em;">%s</span>', esc_html( date_i18n( get_option( 'date_format' ), strtotime( $event->timestamp ) ) ), esc_html( date_i18n( get_option( 'time_format' ), strtotime( $event->timestamp ) ) ) );
-                // Format the event details
-                $event_details = sprintf(
-                    // translators: 1: Event description, 2: User name, 3: Module name
-                    __( '%1$s by %2$s in %3$s module.', 'security-ninja' ),
-                    esc_html( $event->description ),
-                    $user,
-                    // already escaped
-                    esc_html( $module )
+                $timestamp = sprintf(
+                    '%s<br><span style="color: #666; font-size: 0.9em;">%s (%s)</span>',
+                    esc_html( date_i18n( get_option( 'date_format' ), strtotime( $event->timestamp ) ) ),
+                    esc_html( date_i18n( get_option( 'time_format' ), strtotime( $event->timestamp ) ) ),
+                    esc_html( $tz_label )
                 );
+                $event_details = self::format_email_report_event_details( $event, $country_cache );
                 $body .= sprintf( '<tr style="border-bottom: 1px solid #dee2e6;">
 						<td style="padding: 12px; vertical-align: top; min-width: 140px;">%s</td>
 						<td style="padding: 12px; vertical-align: top;">%s</td>
 					</tr>', $timestamp, $event_details );
             }
             $body .= '</tbody></table>';
-            $body .= sprintf( '<p style="margin-top: 20px; color: #666;">' . __( 'Events Logger email report settings can be adjusted in %1$sWordPress admin%2$s', 'security-ninja' ) . '</p>', '<a href="' . esc_url( $admin_url ) . '" style="color: #0073aa; text-decoration: underline;">', '</a>' );
+            $body .= sprintf( '<p style="margin-top: 20px; color: #666;">' . esc_html__( 'Events Logger email report settings can be adjusted in %1$sWordPress admin%2$s', 'security-ninja' ) . '</p>', '<a href="' . esc_url( $admin_url ) . '" style="color: #0073aa; text-decoration: underline;">', '</a>' );
             $emreps = (array) explode( ',', self::$options['email_to'] );
             foreach ( $emreps as $emrep ) {
                 $emrep = trim( $emrep );
@@ -1964,7 +2026,9 @@ class Wf_Sn_El {
         ?>>
 								<div class="sncard infobox" style="margin-top: 20px;">
 									<div class="inner">
-										<h3>Upgrade to Pro for Advanced Event Auditing</h3>
+										<h3><?php 
+        esc_html_e( 'Keep a full audit log you can export', 'security-ninja' );
+        ?></h3>
 										<p>The free version of Events Logger provides basic event auditing for your website, including login and failed login tracking. Upgrade to Security Ninja Pro to unlock powerful features:</p>
 										<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 											<li>Download the event log as CSV</li>
@@ -1978,7 +2042,7 @@ class Wf_Sn_El {
 										<p style="margin-top: 15px;">
 											<a href="<?php 
         echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'events_logger_upgrade', '/upgrade/' ) );
-        ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+        ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
         esc_html_e( 'Upgrade to Pro', 'security-ninja' );
         ?></a>
 										</p>
@@ -2003,7 +2067,9 @@ class Wf_Sn_El {
 										<td colspan="2">
 											<div class="sncard infobox">
 												<div class="inner">
-													<h3>Upgrade to Pro for Notification Settings</h3>
+													<h3><?php 
+            esc_html_e( 'Get an email when a new admin user is created', 'security-ninja' );
+            ?></h3>
 													<p>The free version provides basic event logging. Upgrade to Security Ninja Pro to unlock notification features:</p>
 													<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 														<li>Get notified when new administrator users are created</li>
@@ -2012,7 +2078,7 @@ class Wf_Sn_El {
 													<p style="margin-top: 15px;">
 														<a href="<?php 
             echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'events_logger_upgrade', '/upgrade/' ) );
-            ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+            ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
             esc_html_e( 'Upgrade to Pro', 'security-ninja' );
             ?></a>
 													</p>

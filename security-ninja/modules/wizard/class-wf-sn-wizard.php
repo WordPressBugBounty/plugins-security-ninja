@@ -679,7 +679,7 @@ class Wf_Sn_Wiz {
             '<a href="' . esc_url( Utils::generate_sn_web_link( 'wizard_help', '/help/' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'contact support', 'security-ninja' ) . '</a>'
          ) . '</p>';
         $secninlink = admin_url( 'admin.php?page=wf-sn#sn_overview' );
-        $content['summary'] .= '<p><a href="' . esc_url( $secninlink ) . '" class="button button-primary button-hero secnin-wizard-finish">' . __( 'Go to Dashboard', 'security-ninja' ) . '</a></p>';
+        $content['summary'] .= '<p><a href="' . esc_url( $secninlink ) . '" class="button button-primary button-hero sn-cta secnin-wizard-finish">' . __( 'Go to Dashboard', 'security-ninja' ) . '</a></p>';
         return $content;
     }
 

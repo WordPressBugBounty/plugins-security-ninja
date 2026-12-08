@@ -190,7 +190,26 @@ class Secnin_Waf_Config {
 				'secnin_verify_2fa_code',
 				'secnin_send_2fa_email',
 			),
-			'whitelist'           => isset( $options['whitelist'] ) && is_array( $options['whitelist'] ) ? array_values( $options['whitelist'] ) : array(),
+			/*
+			 * Developer filters wf_sn_cf_allowlist_ips and wf_sn_cf_allowlist_user_agents
+			 * are resolved here (plugins are loaded) and baked into the early WAF config.
+			 * Changes to those filters apply to the early WAF after the next config sync:
+			 * firewall settings save, update_option_wf_sn_cf / banned IPs / cloud IPs,
+			 * plugin activate/deactivate, daily secnin_update_cloud_firewall and
+			 * secnin_prune_banned cron, and Secnin_Waf_Installer::maybe_refresh_runtime_bundle
+			 * after plugin updates.
+			 */
+			'whitelist'           => array_values(
+				array_unique(
+					array_merge(
+						isset( $options['whitelist'] ) && is_array( $options['whitelist'] ) ? array_values( $options['whitelist'] ) : array(),
+						class_exists( __NAMESPACE__ . '\\Wf_sn_cf_Utils' ) ? Wf_sn_cf_Utils::get_filter_allowlist_ips() : array()
+					)
+				)
+			),
+			'ua_allowlist'        => class_exists( __NAMESPACE__ . '\\Wf_sn_cf_Utils' )
+				? Wf_sn_cf_Utils::get_filter_allowlist_user_agents()
+				: array(),
 			'blacklist'           => isset( $options['blacklist'] ) && is_array( $options['blacklist'] ) ? array_values( $options['blacklist'] ) : array(),
 			'bans'                => $bans,
 			'cloud'               => $cloud,

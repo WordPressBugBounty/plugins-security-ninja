@@ -214,7 +214,9 @@ function wf_sn_cf_render_settings_content(  $options, $ips = array()  ) {
 							<td colspan="2">
 								<div class="sncard infobox">
 									<div class="inner">
-										<h3>Upgrade to Pro for Advanced Firewall Features</h3>
+										<h3><?php 
+        esc_html_e( 'Block known bad IPs and whole countries', 'security-ninja' );
+        ?></h3>
 										<p>The free version provides basic firewall protection with 8G rules. Upgrade to Security Ninja Pro to unlock powerful advanced features:</p>
 										<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 											<li>Control how banned IPs are handled - block completely or only from login</li>
@@ -227,7 +229,7 @@ function wf_sn_cf_render_settings_content(  $options, $ips = array()  ) {
 										<p style="margin-top: 15px;">
 											<a href="<?php 
         echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-        ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+        ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
         esc_html_e( 'Upgrade to Pro', 'security-ninja' );
         ?></a>
 										</p>
@@ -363,6 +365,24 @@ function wf_sn_cf_render_settings_content(  $options, $ips = array()  ) {
         esc_html_e( 'Be careful not to block USA if you depend on traffic from Google as Google crawls your website from USA.', 'security-ninja' );
         ?>
 						</p>
+						<p class="description">
+							<?php 
+        esc_html_e( 'Country blocking runs in PHP. Full-page caches (including some hosts) may serve stored HTML before that check runs.', 'security-ninja' );
+        ?>
+						</p>
+						<?php 
+        if ( \WPSecurityNinja\Plugin\wf_sn_cf::should_warn_country_block_cache() ) {
+            $cache_names = \WPSecurityNinja\Plugin\wf_sn_cf::get_active_full_page_cache_plugins();
+            $cache_label = implode( ', ', $cache_names );
+            echo '<div class="notice notice-warning inline secnin-notice" style="margin: 8px 0 12px;"><p>';
+            echo esc_html( sprintf( 
+                /* translators: %s: comma-separated cache plugin names */
+                __( 'We detected %s. Cached pages can be served before the country check runs, so visitors from blocked countries may still see those pages. Put the country rule at Cloudflare or your host, or set a cache bypass or vary for those countries.', 'security-ninja' ),
+                $cache_label
+             ) );
+            echo '</p></div>';
+        }
+        ?>
 							<?php 
         echo '</th><td></td></tr>';
         echo '<tr><td class="fullwidth" colspan="2">';

@@ -109,17 +109,15 @@ class Free_Render {
 			<p>Scan your site for malicious code and known attack signatures.</p>
 			<div class="sncard infobox">
 				<div class="inner">
-					<h3>Upgrade to Pro for Malware Scanner</h3>
-					<p>The free version includes core security tests and scanners. Upgrade to Security Ninja Pro to unlock the Malware Scanner and keep your site clean:</p>
+					<h3><?php esc_html_e( 'Check the rest of the files for malware', 'security-ninja' ); ?></h3>
+					<p><?php esc_html_e( 'Free includes the security tests and the Core Scanner. Pro adds a malware scanner for the other files on the site.', 'security-ninja' ); ?></p>
 					<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
-						<li>Scan your entire site for malicious code and known attack signatures</li>
-						<li>Plugin integrity checks – detect unauthorized file changes or tampering</li>
-						<li>Real-time alerts and easy-to-understand reports</li>
-						<li>Schedule regular malware scans with the Scheduler</li>
-						<li>Exclude paths and whitelist trusted files to reduce false positives</li>
+						<li><?php esc_html_e( 'Scan the site for malicious code and known attack signatures', 'security-ninja' ); ?></li>
+						<li><?php esc_html_e( 'Check plugin files for unauthorized changes', 'security-ninja' ); ?></li>
+						<li><?php esc_html_e( 'Exclude trusted paths to cut down false positives', 'security-ninja' ); ?></li>
 					</ul>
 					<p style="margin-top: 15px;">
-						<a href="<?php echo esc_url( Utils::generate_sn_web_link( 'malware_upgrade', '/upgrade/' ) ); ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade to Pro', 'security-ninja' ); ?></a>
+						<a href="<?php echo esc_url( Utils::generate_sn_web_link( 'malware_upgrade', '/upgrade/' ) ); ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade to Pro', 'security-ninja' ); ?></a>
 					</p>
 				</div>
 			</div>
@@ -143,17 +141,15 @@ class Free_Render {
 			<p><?php esc_html_e( 'Run security scans on a schedule and receive email reports.', 'security-ninja' ); ?></p>
 			<div class="sncard infobox">
 				<div class="inner">
-					<h3><?php esc_html_e( 'Upgrade to Pro for Scheduled Scanner', 'security-ninja' ); ?></h3>
-					<p><?php esc_html_e( 'Run security checks on a schedule without lifting a finger. Upgrade to Security Ninja Pro to unlock scheduled scans:', 'security-ninja' ); ?></p>
+					<h3><?php esc_html_e( 'Let the scans run while you are away', 'security-ninja' ); ?></h3>
+					<p><?php esc_html_e( 'Set a schedule once, then get the findings by email. No need to keep the page open.', 'security-ninja' ); ?></p>
 					<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
-						<li><?php esc_html_e( 'Schedule automated scans: daily, weekly, or monthly', 'security-ninja' ); ?></li>
-						<li><?php esc_html_e( 'Run Security Tests, Core Scanner, and Malware Scanner on a single schedule', 'security-ninja' ); ?></li>
-						<li><?php esc_html_e( 'Receive detailed email reports with findings and recommendations', 'security-ninja' ); ?></li>
-						<li><?php esc_html_e( 'Background execution so scans never time out', 'security-ninja' ); ?></li>
-						<li><?php esc_html_e( 'Historical tracking of scan results over time', 'security-ninja' ); ?></li>
+						<li><?php esc_html_e( 'Run Security Tests, Core Scanner and Malware Scanner on one schedule', 'security-ninja' ); ?></li>
+						<li><?php esc_html_e( 'Choose how often it runs, twice daily is recommended', 'security-ninja' ); ?></li>
+						<li><?php esc_html_e( 'Get the report by email, with the scan running in the background', 'security-ninja' ); ?></li>
 					</ul>
 					<p style="margin-top: 15px;">
-						<a href="<?php echo esc_url( Utils::generate_sn_web_link( 'scheduler_upgrade', '/upgrade/' ) ); ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade to Pro', 'security-ninja' ); ?></a>
+						<a href="<?php echo esc_url( Utils::generate_sn_web_link( 'scheduler_upgrade', '/upgrade/' ) ); ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php esc_html_e( 'Upgrade to Pro', 'security-ninja' ); ?></a>
 					</p>
 				</div>
 			</div>

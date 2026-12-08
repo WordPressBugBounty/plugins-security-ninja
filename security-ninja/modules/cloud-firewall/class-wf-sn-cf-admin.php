@@ -110,6 +110,10 @@ class Wf_Sn_Cf_Admin {
                 'unsaved_warning'        => __( 'You have unsaved firewall form changes.', 'security-ninja' ),
             ),
         );
+        if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Ip_Management' ) ) {
+            $entries = Wf_Sn_Cf_Ip_Management::get_ip_management_entries();
+            $js_vars['ip_entries'] = Wf_Sn_Cf_Ip_Management::entries_for_js( $entries );
+        }
         wp_localize_script( 'sn-cf-js', 'wf_sn_cf', $js_vars );
         wp_enqueue_script( 'sn-cf-js' );
     }
@@ -328,27 +332,29 @@ class Wf_Sn_Cf_Admin {
             wp_send_json_success( __( 'Please enter a valid IP address to test.', 'security-ninja' ) );
         }
         if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Ip_Management' ) ) {
-            $check = Wf_Sn_Cf_Ip_Management::get_block_reasons_for_ip( $ip );
-            if ( !empty( $check['whitelisted'] ) && empty( $check['blocked'] ) ) {
+            $check = null;
+            if ( is_array( $check ) ) {
+                if ( !empty( $check['whitelisted'] ) && empty( $check['blocked'] ) ) {
+                    wp_send_json_success( sprintf( 
+                        /* translators: %s: IP address */
+                        __( '%s is whitelisted and will not be blocked.', 'security-ninja' ),
+                        esc_html( $ip )
+                     ) );
+                }
+                if ( !empty( $check['blocked'] ) && !empty( $check['reasons'] ) ) {
+                    wp_send_json_success( sprintf( 
+                        /* translators: 1: IP address, 2: comma-separated block reasons */
+                        __( '%1$s is blocked. Reasons: %2$s', 'security-ninja' ),
+                        esc_html( $ip ),
+                        esc_html( implode( '; ', $check['reasons'] ) )
+                     ) );
+                }
                 wp_send_json_success( sprintf( 
                     /* translators: %s: IP address */
-                    __( '%s is whitelisted and will not be blocked.', 'security-ninja' ),
+                    __( '%s is NOT blocked.', 'security-ninja' ),
                     esc_html( $ip )
                  ) );
             }
-            if ( !empty( $check['blocked'] ) && !empty( $check['reasons'] ) ) {
-                wp_send_json_success( sprintf( 
-                    /* translators: 1: IP address, 2: comma-separated block reasons */
-                    __( '%1$s is blocked. Reasons: %2$s', 'security-ninja' ),
-                    esc_html( $ip ),
-                    esc_html( implode( '; ', $check['reasons'] ) )
-                 ) );
-            }
-            wp_send_json_success( sprintf( 
-                /* translators: %s: IP address */
-                __( '%s is NOT blocked.', 'security-ninja' ),
-                esc_html( $ip )
-             ) );
         }
         if ( $reason = wf_sn_cf::is_banned_ip( $ip ) ) {
             wp_send_json_success( sprintf( 
@@ -379,7 +385,6 @@ class Wf_Sn_Cf_Admin {
      */
     public static function ajax_add_ip_rule() {
         check_ajax_referer( 'wf_sn_cf' );
-        wf_sn_cf::require_premium_ip_management_ajax();
         if ( !current_user_can( 'manage_options' ) ) {
             wp_send_json_error( array(
                 'message' => __( 'Failed.', 'security-ninja' ),
@@ -417,7 +422,6 @@ class Wf_Sn_Cf_Admin {
      */
     public static function ajax_edit_ip_rule() {
         check_ajax_referer( 'wf_sn_cf' );
-        wf_sn_cf::require_premium_ip_management_ajax();
         if ( !current_user_can( 'manage_options' ) ) {
             wp_send_json_error( array(
                 'message' => __( 'Failed.', 'security-ninja' ),
@@ -478,7 +482,12 @@ class Wf_Sn_Cf_Admin {
                 'message' => __( 'IP Management is not available.', 'security-ninja' ),
             ) );
         }
-        $result = Wf_Sn_Cf_Ip_Management::lift_temporary_bans_for_ip( $ip );
+        $result = null;
+        if ( null === $result ) {
+            wp_send_json_error( array(
+                'message' => __( 'IP Management is not available.', 'security-ninja' ),
+            ) );
+        }
         if ( is_wp_error( $result ) ) {
             wp_send_json_error( array(
                 'message' => $result->get_error_message(),
@@ -492,7 +501,6 @@ class Wf_Sn_Cf_Admin {
 
     public static function ajax_remove_ip_rule() {
         check_ajax_referer( 'wf_sn_cf' );
-        wf_sn_cf::require_premium_ip_management_ajax();
         if ( !current_user_can( 'manage_options' ) ) {
             wp_send_json_error( array(
                 'message' => __( 'Failed.', 'security-ninja' ),
@@ -529,7 +537,6 @@ class Wf_Sn_Cf_Admin {
      */
     public static function ajax_bulk_add_ip_rules() {
         check_ajax_referer( 'wf_sn_cf' );
-        wf_sn_cf::require_premium_ip_management_ajax();
         if ( !current_user_can( 'manage_options' ) ) {
             wp_send_json_error( array(
                 'message' => __( 'Failed.', 'security-ninja' ),
@@ -559,6 +566,8 @@ class Wf_Sn_Cf_Admin {
         $added = ( isset( $summary['added'] ) ? (int) $summary['added'] : 0 );
         $invalid = ( isset( $summary['invalid'] ) ? (int) $summary['invalid'] : 0 );
         $skipped = ( isset( $summary['skipped_duplicate'] ) ? (int) $summary['skipped_duplicate'] : 0 );
+        $skipped_self = ( isset( $summary['skipped_self_ban'] ) ? (int) $summary['skipped_self_ban'] : 0 );
+        $skipped_cap = ( isset( $summary['skipped_cap'] ) ? (int) $summary['skipped_cap'] : 0 );
         $message = sprintf( 
             /* translators: %d: number of IP rules added */
             _n(
@@ -591,6 +600,30 @@ class Wf_Sn_Cf_Admin {
                     'security-ninja'
                 ),
                 $skipped
+             );
+        }
+        if ( $skipped_self > 0 ) {
+            $message .= ' ' . sprintf( 
+                /* translators: %d: number of self-ban lines skipped */
+                _n(
+                    '%d line skipped because it would blacklist your own IP, the server, or a catch-all range.',
+                    '%d lines skipped because they would blacklist your own IP, the server, or a catch-all range.',
+                    $skipped_self,
+                    'security-ninja'
+                ),
+                $skipped_self
+             );
+        }
+        if ( $skipped_cap > 0 ) {
+            $message .= ' ' . sprintf( 
+                /* translators: %d: number of lines skipped due to list cap */
+                _n(
+                    '%d line skipped because the list is at the maximum size.',
+                    '%d lines skipped because the list is at the maximum size.',
+                    $skipped_cap,
+                    'security-ninja'
+                ),
+                $skipped_cap
              );
         }
         wp_send_json_success( array(
@@ -856,6 +889,7 @@ class Wf_Sn_Cf_Admin {
             'blockadminlogin'               => 0,
             'change_login_url'              => 0,
             'rename_login_redirect_home'    => 0,
+            'rename_login_blocked_message'  => '',
             'new_login_url'                 => 'my-login',
             'unblock_url'                   => '',
             '2fa_required_roles'            => array(),
@@ -1126,6 +1160,9 @@ class Wf_Sn_Cf_Admin {
                     case 'new_login_url':
                         $new_options[$key] = sanitize_text_field( $value );
                         break;
+                    case 'rename_login_blocked_message':
+                        $new_options[$key] = self::sanitize_rename_login_blocked_message( $value );
+                        break;
                     case 'redirect_url':
                         $new_options[$key] = esc_url_raw( $value );
                         break;
@@ -1282,7 +1319,9 @@ class Wf_Sn_Cf_Admin {
             ?>
 			<div class="sncard infobox">
 				<div class="inner">
-					<h3>Upgrade to Pro for Login Protection</h3>
+					<h3><?php 
+            esc_html_e( 'Stop brute force attacks on the login page', 'security-ninja' );
+            ?></h3>
 					<p>Upgrade to Security Ninja Pro to unlock powerful login protection features:</p>
 					<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 						<li>Advanced login form protection with brute force detection</li>
@@ -1296,7 +1335,7 @@ class Wf_Sn_Cf_Admin {
 					<p style="margin-top: 15px;">
 						<a href="<?php 
             echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-            ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+            ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
             esc_html_e( 'Upgrade to Pro', 'security-ninja' );
             ?></a>
 					</p>
@@ -1361,6 +1400,9 @@ class Wf_Sn_Cf_Admin {
             '2fa_intro',
             '2fa_enter_code'
         );
+        if ( isset( $values['rename_login_blocked_message'] ) ) {
+            $existing['rename_login_blocked_message'] = self::sanitize_rename_login_blocked_message( $values['rename_login_blocked_message'] );
+        }
         foreach ( $text_keys as $key ) {
             if ( array_key_exists( $key, $values ) ) {
                 $existing[$key] = sanitize_text_field( $values[$key] );
@@ -1412,6 +1454,22 @@ class Wf_Sn_Cf_Admin {
         wf_sn_cf::$options = null;
         wp_safe_redirect( admin_url( 'admin.php?page=wf-sn&settings-updated=1#sn_login' ) );
         exit;
+    }
+
+    /**
+     * Sanitize the optional blocked-login page message.
+     *
+     * Plain text only. Newlines are kept. The custom login URL is not added here.
+     *
+     * @param mixed $value Raw form value.
+     * @return string
+     */
+    public static function sanitize_rename_login_blocked_message( $value ) {
+        $text = sanitize_textarea_field( (string) $value );
+        if ( strlen( $text ) > 1500 ) {
+            $text = substr( $text, 0, 1500 );
+        }
+        return $text;
     }
 
     /**
@@ -1497,9 +1555,7 @@ class Wf_Sn_Cf_Admin {
 				<a href="#sn_cf_visitors" class="nav-tab<?php 
             echo esc_attr( $pro_class );
             ?>">Visitor Logging</a>
-				<a href="#sn_cf_ip" class="nav-tab<?php 
-            echo esc_attr( $pro_class );
-            ?>">IP Management</a>
+				<a href="#sn_cf_ip" class="nav-tab">IP Management</a>
 				<a href="#sn_cf_404guard" class="nav-tab<?php 
             echo esc_attr( $pro_class );
             ?>">404 Guard</a>
@@ -1532,18 +1588,27 @@ class Wf_Sn_Cf_Admin {
 								<td colspan="2">
 									<div class="sncard infobox">
 										<div class="inner">
-											<h3>Upgrade to Pro for Visitor Logging</h3>
-											<p>The free version provides basic firewall protection. Upgrade to Security Ninja Pro to unlock visitor logging features:</p>
+											<h3><?php 
+                esc_html_e( 'See who is hitting the site', 'security-ninja' );
+                ?></h3>
+											<p><?php 
+                esc_html_e( 'The free version includes basic firewall protection. Pro keeps a visitor log of the requests that reach the site.', 'security-ninja' );
+                ?></p>
 											<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
-												<li>Track all visitors and page requests</li>
-												<li>Visitor logging with geolocation data</li>
-												<li>Detailed visitor analytics and insights</li>
-												<li>Customizable log retention periods</li>
+												<li><?php 
+                esc_html_e( 'Log page requests with IP, country and user agent', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'Keep those logs for 1, 3, 7 or 14 days', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'Use the log when you need to check a ban or a suspicious visit', 'security-ninja' );
+                ?></li>
 											</ul>
 											<p style="margin-top: 15px;">
 												<a href="<?php 
                 echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-                ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+                ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
                 esc_html_e( 'Upgrade to Pro', 'security-ninja' );
                 ?></a>
 											</p>
@@ -1560,6 +1625,11 @@ class Wf_Sn_Cf_Admin {
 
 			<div id="sn_cf_ip" class="wf-sn-subtab">
 				<?php 
+            $ip_management_file = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/tabs/ip-management.php';
+            if ( file_exists( $ip_management_file ) ) {
+                require_once $ip_management_file;
+                wf_sn_cf_render_ip_management_content( wf_sn_cf::$options );
+            }
             $sn_cf_show_ip_upgrade = true;
             if ( $sn_cf_show_ip_upgrade ) {
                 ?>
@@ -1569,19 +1639,36 @@ class Wf_Sn_Cf_Admin {
 								<td colspan="2">
 									<div class="sncard infobox">
 										<div class="inner">
-											<h3>Upgrade to Pro for IP Management</h3>
-											<p>The free version provides basic firewall protection. Upgrade to Security Ninja Pro to unlock advanced IP management features:</p>
+											<h3><?php 
+                esc_html_e( 'Decide which IPs get in or stay out', 'security-ninja' );
+                ?></h3>
+											<p><?php 
+                esc_html_e( 'Manual whitelist and blacklist are included in Free. Upgrade to Security Ninja Pro for:', 'security-ninja' );
+                ?></p>
 											<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
-												<li>Manual IP blacklist and whitelist management</li>
-												<li>Automatic whitelisting for WP Rocket, Uptimia, UptimeRobot, and ManageWP</li>
-												<li>View and manage locally banned IPs</li>
-												<li>Test IP addresses to check ban status</li>
-												<li>Clear banned IP lists with one click</li>
+												<li><?php 
+                esc_html_e( 'Automatic whitelisting for WP Rocket, Uptimia, UptimeRobot, and ManageWP', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'Test IP (see why an address is blocked)', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'View and lift temporary bans and 404 Guard bans', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'Cloud Firewall network blocklist', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'Country blocking', 'security-ninja' );
+                ?></li>
+												<li><?php 
+                esc_html_e( 'MainWP remote IP management', 'security-ninja' );
+                ?></li>
 											</ul>
 											<p style="margin-top: 15px;">
 												<a href="<?php 
                 echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-                ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+                ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
                 esc_html_e( 'Upgrade to Pro', 'security-ninja' );
                 ?></a>
 											</p>
@@ -1607,7 +1694,9 @@ class Wf_Sn_Cf_Admin {
 								<td colspan="2">
 									<div class="sncard infobox">
 										<div class="inner">
-											<h3>Upgrade to Pro for 404 Guard</h3>
+											<h3><?php 
+                esc_html_e( 'Stop bots that probe for missing pages', 'security-ninja' );
+                ?></h3>
 											<p>The free version provides basic firewall protection. Upgrade to Security Ninja Pro to unlock 404 Guard features:</p>
 											<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 												<li>Block IPs that generate excessive 404 errors</li>
@@ -1620,7 +1709,7 @@ class Wf_Sn_Cf_Admin {
 											<p style="margin-top: 15px;">
 												<a href="<?php 
                 echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-                ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+                ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
                 esc_html_e( 'Upgrade to Pro', 'security-ninja' );
                 ?></a>
 											</p>
@@ -1647,7 +1736,7 @@ class Wf_Sn_Cf_Admin {
 									<div class="sncard infobox">
 										<div class="inner">
 											<h3><?php 
-                esc_html_e( 'Upgrade to Pro for Store Protection', 'security-ninja' );
+                esc_html_e( 'Protect checkout and coupon guessing', 'security-ninja' );
                 ?></h3>
 											<p><?php 
                 esc_html_e( 'Upgrade to Security Ninja Pro to unlock store protection for WooCommerce and SureCart:', 'security-ninja' );
@@ -1675,7 +1764,7 @@ class Wf_Sn_Cf_Admin {
 											<p style="margin-top: 15px;">
 												<a href="<?php 
                 echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-                ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+                ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
                 esc_html_e( 'Upgrade to Pro', 'security-ninja' );
                 ?></a>
 											</p>
@@ -1704,7 +1793,9 @@ class Wf_Sn_Cf_Admin {
                 ?>
 				<div class="sncard infobox">
 					<div class="inner">
-						<h3>Upgrade to Pro for Advanced Firewall Features</h3>
+						<h3><?php 
+                esc_html_e( 'Block known bad IPs and whole countries', 'security-ninja' );
+                ?></h3>
 						<p>The free version provides basic firewall protection with 8G rules. Upgrade to Security Ninja Pro to unlock powerful advanced features:</p>
 						<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 							<li>Control how banned IPs are handled - block completely or only from login</li>
@@ -1717,7 +1808,7 @@ class Wf_Sn_Cf_Admin {
 						<p style="margin-top: 15px;">
 							<a href="<?php 
                 echo esc_url( \WPSecurityNinja\Plugin\Utils::generate_sn_web_link( 'firewall_upgrade', '/upgrade/' ) );
-                ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+                ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
                 esc_html_e( 'Upgrade to Pro', 'security-ninja' );
                 ?></a>
 						</p>

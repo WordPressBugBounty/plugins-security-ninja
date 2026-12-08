@@ -101,6 +101,14 @@ class Wf_sn_cf {
         if ( !$keep_network_flush ) {
             add_action( 'init', array(__NAMESPACE__ . '\\wf_sn_cf', 'clear_network_report_cron'), 30 );
         }
+        // Conditionally load 404 Guard class only if enabled
+        // $firewall_options = self::get_options();
+        // Manual IP whitelist/blacklist CRUD is available Free and Pro.
+        // MainWP requests can be signed frontend POSTs, so use the shared
+        // admin/background classifier instead of is_admin() alone.
+        if ( secnin_is_admin_or_background_request() ) {
+            require_once WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/class-wf-sn-cf-ip-management.php';
+        }
         // update geolocation database via SN_Geolocation in class-sn-geolocation.php
         // setup_theme seems to be earliest hook - because of Freemius API - Future - add as mu-plugin - plugins_loaded earliest possible hook
         if ( self::$options['active'] ) {
@@ -165,6 +173,10 @@ class Wf_sn_cf {
             add_action( 'wp_ajax_sn_enable_firewall', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_enable_firewall') );
             add_action( 'wp_ajax_sn_disable_firewall', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_disable_firewall') );
             add_action( 'wp_ajax_sn_send_unblock_email', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_send_unblock_email') );
+            add_action( 'wp_ajax_sn_cf_add_ip_rule', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_add_ip_rule') );
+            add_action( 'wp_ajax_sn_cf_edit_ip_rule', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_edit_ip_rule') );
+            add_action( 'wp_ajax_sn_cf_remove_ip_rule', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_remove_ip_rule') );
+            add_action( 'wp_ajax_sn_cf_bulk_add_ip_rules', array(__NAMESPACE__ . '\\wf_sn_cf', 'ajax_bulk_add_ip_rules') );
             add_action( 'admin_post_sn_save_login_settings', array(__NAMESPACE__ . '\\wf_sn_cf', 'save_login_settings') );
             // Enqueue scripts and styles
             add_action( 'admin_enqueue_scripts', array(__NAMESPACE__ . '\\wf_sn_cf', 'enqueue_scripts'), 100 );
@@ -254,7 +266,7 @@ class Wf_sn_cf {
             if ( !class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && is_readable( $sc_helper ) ) {
                 require_once $sc_helper;
             }
-            if ( class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) ) {
+            if ( class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'context_from_server' ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'is_webhook_request' ) ) {
                 $sc_ctx = \Secnin_Waf_Surecart_Payment_Surface::context_from_server( 
                     $_SERVER,
                     // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Detection only.
@@ -915,7 +927,7 @@ class Wf_sn_cf {
             }
         }
         $payment = false;
-        if ( class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) ) {
+        if ( class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Woo_Payment_Surface', 'context_from_server' ) && method_exists( '\\Secnin_Waf_Woo_Payment_Surface', 'is_payment_request' ) ) {
             $payment_ctx = \Secnin_Waf_Woo_Payment_Surface::context_from_server( 
                 $_SERVER,
                 // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Detection only; values are not stored.
@@ -923,7 +935,7 @@ class Wf_sn_cf {
              );
             $payment = \Secnin_Waf_Woo_Payment_Surface::is_payment_request( $payment_ctx );
         }
-        if ( !$payment && class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) ) {
+        if ( !$payment && class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'context_from_server' ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'is_payment_request' ) ) {
             $sc_ctx = \Secnin_Waf_Surecart_Payment_Surface::context_from_server( 
                 $_SERVER,
                 // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Detection only; values are not stored.
@@ -947,7 +959,7 @@ class Wf_sn_cf {
         }
         if ( empty( $response ) && $query_string_string ) {
             foreach ( $query_string_array as $key => $item ) {
-                $skip_q = $payment && (class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) && \Secnin_Waf_Woo_Payment_Surface::should_skip_query_rule( $key ) || class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && \Secnin_Waf_Surecart_Payment_Surface::should_skip_query_rule( $key ));
+                $skip_q = $payment && (class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Woo_Payment_Surface', 'should_skip_query_rule' ) && \Secnin_Waf_Woo_Payment_Surface::should_skip_query_rule( $key ) || class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'should_skip_query_rule' ) && \Secnin_Waf_Surecart_Payment_Surface::should_skip_query_rule( $key ));
                 if ( $skip_q ) {
                     continue;
                 }
@@ -964,23 +976,44 @@ class Wf_sn_cf {
             }
         }
         if ( empty( $response ) && $user_agent_string ) {
-            foreach ( $user_agent_array as $key => $item ) {
-                if ( $payment ) {
-                    if ( class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) ) {
-                        $item = \Secnin_Waf_Woo_Payment_Surface::ua_pattern_for_surface( $key, $item );
-                    } elseif ( class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) ) {
-                        $item = \Secnin_Waf_Surecart_Payment_Surface::ua_pattern_for_surface( $key, $item );
+            // Developer filter (Free + Pro). Not a settings option.
+            $ua_allowlist = Wf_sn_cf_Utils::get_filter_allowlist_user_agents();
+            $ua_allowed = false;
+            // Early Firewall may have loaded an older Decision_Engine without ua_is_allowlisted().
+            if ( class_exists( '\\Secnin_Waf_Decision_Engine', false ) && method_exists( '\\Secnin_Waf_Decision_Engine', 'ua_is_allowlisted' ) ) {
+                $ua_allowed = \Secnin_Waf_Decision_Engine::ua_is_allowlisted( $user_agent_string, $ua_allowlist );
+            } else {
+                foreach ( $ua_allowlist as $needle ) {
+                    $needle = trim( (string) $needle );
+                    $len = ( function_exists( 'mb_strlen' ) ? mb_strlen( $needle ) : strlen( $needle ) );
+                    if ( $len < 3 ) {
+                        continue;
+                    }
+                    if ( false !== stripos( $user_agent_string, $needle ) ) {
+                        $ua_allowed = true;
+                        break;
                     }
                 }
-                // Using '#' as delimiter to avoid conflicts with common characters in user agents
-                if ( preg_match( '#' . $item . '#i', $user_agent_string, $ua_matches ) ) {
-                    $response = array(
-                        'http_user_agent'   => esc_html( $ua_matches[0] ),
-                        'user_agent_string' => esc_html( $user_agent_string ),
-                        'matched_rule'      => esc_html( $key ),
-                        'message'           => 'A match was found in the user agent.',
-                    );
-                    break;
+            }
+            if ( !$ua_allowed ) {
+                foreach ( $user_agent_array as $key => $item ) {
+                    if ( $payment ) {
+                        if ( class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Woo_Payment_Surface', 'ua_pattern_for_surface' ) ) {
+                            $item = \Secnin_Waf_Woo_Payment_Surface::ua_pattern_for_surface( $key, $item );
+                        } elseif ( class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'ua_pattern_for_surface' ) ) {
+                            $item = \Secnin_Waf_Surecart_Payment_Surface::ua_pattern_for_surface( $key, $item );
+                        }
+                    }
+                    // Using '#' as delimiter to avoid conflicts with common characters in user agents
+                    if ( preg_match( '#' . $item . '#i', $user_agent_string, $ua_matches ) ) {
+                        $response = array(
+                            'http_user_agent'   => esc_html( $ua_matches[0] ),
+                            'user_agent_string' => esc_html( $user_agent_string ),
+                            'matched_rule'      => esc_html( $key ),
+                            'message'           => 'A match was found in the user agent.',
+                        );
+                        break;
+                    }
                 }
             }
         }
@@ -1360,6 +1393,7 @@ class Wf_sn_cf {
             'blockadminlogin'               => 0,
             'change_login_url'              => 0,
             'rename_login_redirect_home'    => 0,
+            'rename_login_blocked_message'  => '',
             'new_login_url'                 => 'my-login',
             'unblock_url'                   => '',
             '2fa_enabled'                   => 0,
@@ -1438,6 +1472,81 @@ class Wf_sn_cf {
      */
     public static function reset_cached_options() {
         self::$options = null;
+    }
+
+    /**
+     * Known full-page cache plugins (plugin file => display name).
+     *
+     * @return array<string, string>
+     */
+    public static function get_known_full_page_cache_plugin_files() {
+        return array(
+            'wp-rocket/wp-rocket.php'                                     => 'WP Rocket',
+            'litespeed-cache/litespeed-cache.php'                         => 'LiteSpeed Cache',
+            'w3-total-cache/w3-total-cache.php'                           => 'W3 Total Cache',
+            'wp-super-cache/wp-cache.php'                                 => 'WP Super Cache',
+            'wp-fastest-cache/wp-fastest-cache.php'                       => 'WP Fastest Cache',
+            'flying-press/flying-press.php'                               => 'FlyingPress',
+            'sg-cachepress/sg-cachepress.php'                             => 'SiteGround Optimizer',
+            'nitropack/main.php'                                          => 'NitroPack',
+            'cache-enabler/cache-enabler.php'                             => 'Cache Enabler',
+            'breeze/breeze.php'                                           => 'Breeze',
+            'hummingbird-performance/wp-hummingbird.php'                  => 'Hummingbird',
+            'wp-cloudflare-page-cache/wp-cloudflare-super-page-cache.php' => 'Super Page Cache for Cloudflare',
+        );
+    }
+
+    /**
+     * Active full-page cache plugins, if we can detect them.
+     *
+     * @return array<int, string> Display names.
+     */
+    public static function get_active_full_page_cache_plugins() {
+        if ( !function_exists( 'is_plugin_active' ) ) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+        $found = array();
+        foreach ( self::get_known_full_page_cache_plugin_files() as $file => $name ) {
+            if ( is_plugin_active( $file ) ) {
+                $found[] = $name;
+            }
+        }
+        /**
+         * Filter the detected full-page cache plugin names.
+         *
+         * @param array<int, string> $found Display names.
+         */
+        $found = apply_filters( 'securityninja_detected_full_page_cache_plugins', $found );
+        if ( !is_array( $found ) ) {
+            return array();
+        }
+        $clean = array();
+        foreach ( $found as $name ) {
+            $name = trim( (string) $name );
+            if ( '' !== $name ) {
+                $clean[] = $name;
+            }
+        }
+        return array_values( array_unique( $clean ) );
+    }
+
+    /**
+     * Whether Firewall settings should warn that country blocking can miss cached pages.
+     *
+     * True when countries are blocked for the whole site and a full-page cache plugin is active.
+     * Login-only country blocking does not need this warning.
+     *
+     * @return bool
+     */
+    public static function should_warn_country_block_cache() {
+        $options = self::get_options();
+        if ( empty( $options['blocked_countries'] ) || !is_array( $options['blocked_countries'] ) ) {
+            return false;
+        }
+        if ( !empty( $options['countryblock_loginonly'] ) ) {
+            return false;
+        }
+        return !empty( self::get_active_full_page_cache_plugins() );
     }
 
     public static function sanitize_2fa_required_role_slugs( $raw ) {
@@ -2554,9 +2663,10 @@ class Wf_sn_cf {
             $schedules = array();
         }
         if ( !isset( $schedules['secnin_fifteen_minutes'] ) ) {
+            // Plain English: cron_schedules can run before init (e.g. plugins_loaded scheduling).
             $schedules['secnin_fifteen_minutes'] = array(
                 'interval' => 15 * MINUTE_IN_SECONDS,
-                'display'  => __( 'Every 15 minutes (Security Ninja)', 'security-ninja' ),
+                'display'  => 'Every 15 minutes (Security Ninja)',
             );
         }
         return $schedules;

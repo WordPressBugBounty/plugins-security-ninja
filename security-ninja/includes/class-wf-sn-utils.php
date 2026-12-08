@@ -883,6 +883,12 @@ class Utils {
         $response['success'] = $applied_count > 0;
         if ( $applied_count > 0 ) {
         }
+        if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Vu' ) ) {
+            \WPSecurityNinja\Plugin\Wf_Sn_Vu::$options = null;
+        }
+        if ( class_exists( __NAMESPACE__ . '\\wf_sn_cf' ) ) {
+            \WPSecurityNinja\Plugin\wf_sn_cf::$options = null;
+        }
         if ( class_exists( __NAMESPACE__ . '\\wf_sn' ) && method_exists( __NAMESPACE__ . '\\wf_sn', 'return_global_options__premium_only' ) ) {
             $response['options'] = \WPSecurityNinja\Plugin\wf_sn::return_global_options__premium_only();
         }
@@ -988,6 +994,7 @@ class Utils {
         $firewall['message'] = 'text';
         $firewall['redirect_url'] = 'url';
         $firewall['new_login_url'] = 'text';
+        $firewall['rename_login_blocked_message'] = 'textarea';
         $firewall['404guard_threshold'] = 'int';
         $firewall['404guard_window'] = 'int';
         $firewall['404guard_block_time'] = 'int';
@@ -1014,6 +1021,7 @@ class Utils {
             'enable_outdated'           => 'bool',
             'enable_email_notice'       => 'bool',
             'email_notice_recipient'    => 'email',
+            'email_grace_days'          => 'int',
             'ignored_plugin_slugs'      => 'text',
         );
         $eventslogger = array(
@@ -1136,7 +1144,21 @@ class Utils {
                 if ( 'firewall' === $module && '2fa_remember_days' === $key ) {
                     $int = min( 90, $int );
                 }
+                if ( 'vulns' === $module && 'email_grace_days' === $key ) {
+                    $int = min( 14, $int );
+                }
                 return $int;
+            case 'textarea':
+                $text = sanitize_textarea_field( (string) $value );
+                if ( 'firewall' === $module && 'rename_login_blocked_message' === $key ) {
+                    if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Admin' ) ) {
+                        return Wf_Sn_Cf_Admin::sanitize_rename_login_blocked_message( $value );
+                    }
+                    if ( strlen( $text ) > 1500 ) {
+                        $text = substr( $text, 0, 1500 );
+                    }
+                }
+                return $text;
             case 'email':
                 return sanitize_email( (string) $value );
             case 'url':
@@ -1652,7 +1674,9 @@ class Utils {
 			<p>Customize the plugin branding for your agency or clients.</p>
 			<div class="sncard infobox">
 				<div class="inner">
-					<h3>Upgrade to Pro for White Label</h3>
+					<h3><?php 
+        esc_html_e( 'Put your agency name on the plugin (25+ site license)', 'security-ninja' );
+        ?></h3>
 					<p>Present a fully customized security solution to your clients. Upgrade to Security Ninja Pro (25+ site license) to unlock White Label:</p>
 					<ul style="list-style: disc; margin-left: 20px; margin-top: 10px;">
 						<li>Hide Security Ninja branding and use your own logo</li>
@@ -1663,7 +1687,7 @@ class Utils {
 					<p style="margin-top: 15px;">
 						<a href="<?php 
         echo esc_url( self::generate_sn_web_link( 'whitelabel_upgrade', '/upgrade/' ) );
-        ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
+        ?>" class="wf-sn-button button button-primary button-small" target="_blank" rel="noopener"><?php 
         esc_html_e( 'Upgrade to Pro', 'security-ninja' );
         ?></a>
 					</p>
@@ -2228,17 +2252,18 @@ class Utils {
         if ( $wp_filesystem && empty( $upload_dir['error'] ) ) {
             $wp_filesystem->delete( trailingslashit( $upload_dir['basedir'] ) . 'security-ninja', true );
         }
+        $lifecycle_file = ( defined( 'WF_SN_PLUGIN_DIR' ) ? WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-lifecycle.php' : '' );
+        if ( !class_exists( __NAMESPACE__ . '\\Secnin_Waf_Lifecycle', false ) && $lifecycle_file && is_readable( $lifecycle_file ) ) {
+            require_once $lifecycle_file;
+        }
         if ( class_exists( __NAMESPACE__ . '\\Secnin_Waf_Lifecycle', false ) ) {
-            \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::wipe_data_dir_if_safe();
-            \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::delete_waf_options();
-        } else {
-            $lifecycle = ( defined( 'WF_SN_PLUGIN_DIR' ) ? WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-lifecycle.php' : '' );
-            if ( $lifecycle && is_readable( $lifecycle ) ) {
-                require_once $lifecycle;
-                if ( class_exists( __NAMESPACE__ . '\\Secnin_Waf_Lifecycle', false ) ) {
-                    \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::wipe_data_dir_if_safe();
-                    \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::delete_waf_options();
-                }
+            // Always strip prepend markers + bootstrap; on uninstall also wipe data dir.
+            if ( 'uninstall' === $context ) {
+                \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::safe_uninstall_cleanup();
+            } else {
+                \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::safe_deactivate_cleanup();
+                \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::wipe_data_dir_if_safe();
+                \WPSecurityNinja\Plugin\Secnin_Waf_Lifecycle::delete_waf_options();
             }
         }
         if ( 'uninstall' === $context ) {

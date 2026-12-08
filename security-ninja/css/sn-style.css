@@ -305,7 +305,8 @@ table#sn-el-datatable {
     border: 1px solid #e2e8f0;
     padding: 4px 12px;
   }
-  .sncard.infobox a.button {
+  /* Keep plain WP buttons in infoboxes white; brand CTAs use .wf-sn-button / .sn-cta yellow rules. */
+  .sncard.infobox a.button:not(.wf-sn-button):not(.sn-cta) {
     float: left;
     background-color: #ffffff;
     font-size: 14px;

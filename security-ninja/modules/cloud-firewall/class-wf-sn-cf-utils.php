@@ -90,7 +90,148 @@ class Wf_sn_cf_Utils {
 	}
 
 	/**
+	 * Sanitize IP / CIDR allowlist entries. Drops invalid values.
+	 *
+	 * @param mixed $entries Raw list (array or newline string).
+	 * @return string[]
+	 */
+	public static function sanitize_allowlist_ips( $entries ) {
+		if ( is_string( $entries ) ) {
+			$entries = preg_split( '/\r\n|\r|\n/', $entries );
+		}
+		if ( ! is_array( $entries ) ) {
+			return array();
+		}
+
+		$out = array();
+		foreach ( $entries as $entry ) {
+			$entry = sanitize_text_field( trim( (string) $entry ) );
+			if ( '' === $entry ) {
+				continue;
+			}
+			$valid = (bool) filter_var( $entry, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 )
+				|| (bool) filter_var( $entry, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 );
+			if ( ! $valid && false !== strpos( $entry, '/' ) ) {
+				$valid = class_exists( __NAMESPACE__ . '\\Wf_sn_cf' ) && Wf_sn_cf::isValidCIDR( $entry );
+			}
+			if ( $valid ) {
+				$out[] = $entry;
+			}
+		}
+
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * Sanitize user-agent allowlist substrings.
+	 *
+	 * Entries shorter than 3 characters are dropped so an empty or 1-char
+	 * filter value cannot allow every request through.
+	 *
+	 * @param mixed $entries Raw list (array or newline string).
+	 * @return string[]
+	 */
+	public static function sanitize_allowlist_user_agents( $entries ) {
+		if ( is_string( $entries ) ) {
+			$entries = preg_split( '/\r\n|\r|\n/', $entries );
+		}
+		if ( ! is_array( $entries ) ) {
+			return array();
+		}
+
+		$out   = array();
+		$count = 0;
+		foreach ( $entries as $entry ) {
+			if ( $count >= 100 ) {
+				break;
+			}
+			$entry = sanitize_text_field( trim( (string) $entry ) );
+			if ( '' === $entry ) {
+				continue;
+			}
+			if ( function_exists( 'mb_substr' ) ) {
+				$entry = mb_substr( $entry, 0, 200 );
+			} else {
+				$entry = substr( $entry, 0, 200 );
+			}
+			$len = function_exists( 'mb_strlen' ) ? mb_strlen( $entry ) : strlen( $entry );
+			if ( $len < 3 ) {
+				continue;
+			}
+			$out[] = $entry;
+			++$count;
+		}
+
+		return array_values( array_unique( $out ) );
+	}
+
+	/**
+	 * IPs / CIDR ranges from the wf_sn_cf_allowlist_ips developer filter.
+	 *
+	 * Works in Free and Pro. Merge with the stored whitelist so every firewall
+	 * layer that calls is_whitelisted() honors developer allowlists.
+	 *
+	 * Example (mu-plugin or theme):
+	 *
+	 *     add_filter( 'wf_sn_cf_allowlist_ips', function ( $ips ) {
+	 *         $ips[] = '203.0.113.10';
+	 *         $ips[] = '198.51.100.0/24';
+	 *         return $ips;
+	 *     } );
+	 *
+	 * Early WAF note: this filter is evaluated when the WAF config is written
+	 * (settings save, option updates that call Secnin_Waf_Config::sync_all,
+	 * plugin activate/deactivate, daily cloud-firewall / prune-banned cron,
+	 * and plugin-update runtime refresh). Changes apply to the early WAF after
+	 * the next config sync.
+	 *
+	 * @return string[]
+	 */
+	public static function get_filter_allowlist_ips() {
+		$raw = apply_filters( 'wf_sn_cf_allowlist_ips', array() );
+		return self::sanitize_allowlist_ips( $raw );
+	}
+
+	/**
+	 * User-agent substrings from the wf_sn_cf_allowlist_user_agents filter.
+	 *
+	 * Case-insensitive substrings that skip 8G / bad-query user-agent blocks
+	 * (and bad-bot style UA checks that use the same allowlist helper).
+	 *
+	 * Example (mu-plugin or theme):
+	 *
+	 *     add_filter( 'wf_sn_cf_allowlist_user_agents', function ( $agents ) {
+	 *         $agents[] = 'MyMonitorBot';
+	 *         return $agents;
+	 *     } );
+	 *
+	 * Early WAF note: baked into the WAF config at sync time (same triggers as
+	 * wf_sn_cf_allowlist_ips). Filter changes apply to the early WAF after the
+	 * next config sync.
+	 *
+	 * @return string[]
+	 */
+	public static function get_filter_allowlist_user_agents() {
+		$raw = apply_filters( 'wf_sn_cf_allowlist_user_agents', array() );
+		return self::sanitize_allowlist_user_agents( $raw );
+	}
+
+	/**
+	 * Merge a stored whitelist with developer filter IPs.
+	 *
+	 * @param mixed $whitelist Stored whitelist array.
+	 * @return string[]
+	 */
+	public static function merge_whitelist_with_filter( $whitelist ) {
+		$stored = is_array( $whitelist ) ? $whitelist : array();
+		$merged = array_merge( $stored, self::get_filter_allowlist_ips() );
+		return array_values( array_unique( array_map( 'strval', $merged ) ) );
+	}
+
+	/**
 	 * Checks if an IP is whitelisted (exact IP or CIDR).
+	 *
+	 * Also honors the wf_sn_cf_allowlist_ips developer filter (Free and Pro).
 	 *
 	 * @author  Lars Koudal
 	 * @since   v0.0.1
@@ -100,8 +241,10 @@ class Wf_sn_cf_Utils {
 	 */
 	public static function is_whitelisted( $ip, $whitelist ) {
 		if ( ! is_array( $whitelist ) ) {
-			return false;
+			$whitelist = array();
 		}
+
+		$whitelist = self::merge_whitelist_with_filter( $whitelist );
 
 		foreach ( $whitelist as $key => $wip ) {
 			$wip = trim( (string) $wip );

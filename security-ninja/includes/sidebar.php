@@ -259,56 +259,44 @@ if ( $show_pro_ad ) {
     ?>
 		<div class="sidebarsection feature upgradepro">
 			<h3><?php 
-    esc_html_e( 'Get even more with WP Security Ninja Pro', 'security-ninja' );
+    esc_html_e( 'Let Pro keep watch when you are away', 'security-ninja' );
     ?></h3>
 			<ul>
-				<li><strong><?php 
-    esc_html_e( 'Get premium protection in minutes', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Guided wizard, no technical skills needed.', 'security-ninja' );
+				<li><?php 
+    esc_html_e( 'Block known bad IPs and whole countries before they load the page', 'security-ninja' );
     ?></li>
-				<li><strong><?php 
-    esc_html_e( 'Stay protected 24/7', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Real-time firewall and automatic scans.', 'security-ninja' );
+				<li><?php 
+    esc_html_e( 'Stop brute force logins, hide the login URL, and add 2FA for every user role', 'security-ninja' );
     ?></li>
-				<li><strong><?php 
-    esc_html_e( 'Keep spam and bots out', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Cleaner site, safer visitors.', 'security-ninja' );
+				<li><?php 
+    esc_html_e( 'Scan for malware on a schedule and get the findings by email', 'security-ninja' );
     ?></li>
-				<li><strong><?php 
-    esc_html_e( 'Lock down logins', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Block brute force; add 2FA and hidden login URL.', 'security-ninja' );
+				<li><?php 
+    esc_html_e( 'See who changed what in a simple audit log', 'security-ninja' );
     ?></li>
-				<li><strong><?php 
-    esc_html_e( 'Find and fix issues fast', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Malware &amp; core scans, one-click fixes.', 'security-ninja' );
-    ?></li>
-				<li><strong><?php 
-    esc_html_e( 'See who did what', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Simple audit log of changes.', 'security-ninja' );
-    ?></li>
-				<li><strong><?php 
-    esc_html_e( 'Run scans on your schedule', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( 'Set it and forget it.', 'security-ninja' );
-    ?></li>
-				<li><strong><?php 
-    esc_html_e( 'Try risk-free', 'security-ninja' );
-    ?></strong>: <?php 
-    esc_html_e( '30-day money-back guarantee.', 'security-ninja' );
+				<li><?php 
+    esc_html_e( 'Fix many test findings in a few clicks', 'security-ninja' );
     ?></li>
 			</ul>
 			<p style="margin-top: 10px;text-align: center;">
 				<a href="<?php 
     echo esc_url( Utils::generate_sn_web_link( 'sidebar_upgrade', '/upgrade/' ) );
     ?>" class="button button-primary button-small" target="_blank" rel="noopener"><?php 
-    esc_html_e( 'Read more', 'security-ninja' );
+    esc_html_e( 'Upgrade to Pro', 'security-ninja' );
     ?></a>
+				<br>
+				<a href="<?php 
+    echo esc_url( Utils::generate_sn_web_link( 'sidebar_trial', '/upgrade/', array(
+        'trial' => 'paid',
+    ) ) );
+    ?>" target="_blank" rel="noopener"><?php 
+    esc_html_e( 'or start a 14-day trial', 'security-ninja' );
+    ?></a>
+			</p>
+			<p style="margin-top: 10px;text-align: center;">
+				<small><?php 
+    esc_html_e( '14-day trial (card or PayPal required, you are not charged today). 30-day money-back guarantee.', 'security-ninja' );
+    ?></small>
 			</p>
 		</div>
 		<?php 

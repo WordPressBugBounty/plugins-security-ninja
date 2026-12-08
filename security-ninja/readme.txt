@@ -1,27 +1,27 @@
-=== Security Ninja – WordPress Security & Firewall ===
+=== Security Ninja: Firewall & Vulnerability Scanner ===
 Contributors: lkoudal, cleverplugins, freemius
 Donate link: https://wpsecurityninja.com/?utm_source=wordpressorg&utm_medium=content&utm_campaign=readme&utm_content=donate
-Tags: security, firewall, waf, vulnerability, malware
+Tags: security, firewall, waf, vulnerability scanner, scanner
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Requires at least: 4.7
-Tested up to: 7.1.2
-Stable tag: 5.311
+Tested up to: 7.1.5
+Stable tag: 5.312
 Requires PHP: 7.4
 
-WordPress security plugin with a free 8G firewall, 50+ tests, vulnerability and core scans, an events log, and optional read-only MCP abilities.
+WordPress security plugin with a free firewall, vulnerability scanner, 50+ tests and core checks. Pro adds malware scanning, 2FA and a cloud firewall.
 
 == Description ==
 
-Security Ninja is a lightweight **WordPress security plugin** that helps protect your site from common attacks and security mistakes - without turning your dashboard into a cockpit.
+Security Ninja is a WordPress security plugin with a free firewall, a vulnerability scanner, 50+ security tests, and a core file scanner. It blocks common attacks and helps you find weak settings.
 
-[youtube https://www.youtube.com/watch?v=x8GZCnywMhE]
+https://youtu.be/FFUnR9-48Rs
 
-**Web Application Firewall (WAF)** (based on the 8G ruleset) to block common malicious requests, plus 50+ security checks, a full vulnerability scanner, and a core integrity scanner to spot risky settings and unexpected file changes.
+The free firewall uses the 8G ruleset to block common malicious requests. The vulnerability scanner flags known issues in your plugins and themes. The core scanner checks WordPress core files for unexpected changes. The events log records firewall events and login attempts.
 
-Upgrade to Pro for Cloud Firewall, malware scanning/cleanup, login brute-force protection and 2FA, export/webhooks, and scheduled scans.
+Upgrade to Pro if you need the Cloud Firewall, malware scanning and cleanup, login protection and 2FA, scheduled scans, or exports and webhooks.
 
-This plugin can be downloaded for free without any paid subscription from <a href="https://wordpress.org/plugins/security-ninja/">the official WordPress repository</a>.
+This plugin can be downloaded for free without any paid subscription from the official WordPress repository.
 
 
 
@@ -59,7 +59,7 @@ Security Ninja performs 50+ advanced security tests to identify issues before at
 
 **Enhanced Vulnerability Scanner**
 
-Proactively alerts you to known vulnerabilities in plugins and themes so you can patch before they are exploited.
+Proactively alerts you to known vulnerabilities in plugins and themes so you can patch before they are exploited. You can add a short grace window before we email about a still-vulnerable plugin, theme, or WordPress version. The scanner still lists it immediately.
 
 **Core Scanner – WordPress Installation Integrity**
 
@@ -83,8 +83,9 @@ Security Ninja includes a high-performance malware scanner that automatically ch
 
 Security Ninja includes a **basic firewall for free** (8G-based) to block common malicious requests. Upgrade to Pro for more advanced WAF controls.
 
-- **Basic protection (Free)** – 8G rules block many common exploit patterns and abusive requests.
-- **Advanced protection (Pro)** – Cloud Firewall, country blocking, IP lists, and additional intelligence/automation.
+- **Basic protection (Free)** – 8G rules block many common exploit patterns and abusive requests. Manual IP whitelist and blacklist (including CIDR) are included under Firewall → IP Management.
+- **Advanced protection (Pro)** – Cloud Firewall, country blocking, service auto-whitelists, Test IP, temporary ban tools, and additional intelligence/automation.
+- **Country blocking and caches (Pro)** - When country blocking is on and a full-page cache plugin is active, we show a warning. Cached pages can be served before the country check runs.
 - **Login brute-force protection (Pro)** – Limit failed logins and harden the login flow (not included in the free firewall).
 
 **Automatic service whitelisting (Pro)**
@@ -115,6 +116,7 @@ Your WordPress login page is a primary target for hackers. Security Ninja enhanc
 - **Two-Factor Authentication (2FA)** – Requires additional verification for safer logins.
 - **Brute-force attack protection** – Limits failed login attempts to block unauthorized access.
 - **Rename login** - Getting a lot of requests to your login form? Hide it for spammers.
+- **Custom blocked /wp-admin message** - Optional text on the Access Denied page when someone opens the old login address. The new login URL is never shown.
 
 **One-Click Security Fixes & WordPress Hardening (PRO)**
 
@@ -131,7 +133,7 @@ And many more fixes to harden your WordPress security!
 Security Ninja includes a **basic events logger for free** so you can see what’s happening on your site.
 
 - **Free:** firewall events and login attempts (successful/failed) in the dashboard.
-- **Pro:** export security logs, scheduled email reports, webhooks (e.g. Slack/Discord), and deeper alerting.
+- **Pro:** export security logs, scheduled email reports, webhooks (e.g. Slack/Discord), and deeper alerting. Scheduled email reports include username and role, IP and country when known, user agent, event type, description, site URL, timezone, and a link to the Events Logger in admin.
 
 **Automated Security Scans & Reports (PRO)**
 
@@ -307,6 +309,26 @@ While we strive for universal compatibility, if you face any issues, our support
 == Changelog ==
 
 Recent releases are below. The full history is on <a href="https://wpsecurityninja.com/changelog/?utm_source=wordpressorg&utm_medium=content&utm_campaign=readme&utm_content=changelog">wpsecurityninja.com/changelog/</a>.
+
+= 5.312 =
+* 2026-11-30
+* FIX: Auto Fixer - "Change admin username" now checks the new name (allowed characters, not taken, not reserved), clears the user cache, and keeps you logged in. It shows the exact username to use next time, and leaves the database untouched if the name is rejected. Thank you Jan.
+* Scheduled malware scans are now recorded in the Events Logger.
+* Upgrading with Early Firewall enabled now keeps the site working, and Verify still shows On.
+* The vulnerability scanner now respects the affected version range, so fixed versions are no longer flagged.
+* NEW: Firewall - Free users can now manage their own IP whitelist and blacklist (IPs and CIDR ranges) under Firewall > IP Management.
+* IMPROVED: Firewall - You can no longer blacklist your own IP, a range that covers it, or the server's IP.
+* IMPROVED: Firewall - New developer filters let free users allowlist their own IPs and bot user agents, so you can't lock yourself or your own tools out. Thank you Jan.
+* FIX: Scheduled Scanner - "Only send on changes" no longer emails every night when every malware hit is whitelisted. Change detection and the email gate use the filtered file list, not the raw hit count. Thank you Torsten.
+* FIX: Events Logger - Email reports no longer loop when the threshold is set to 1 event.
+* NEW: Rename Login - Optional custom message on the blocked /wp-admin page, for old bookmarks. The new login address is never shown. This is separate from the homepage redirect.
+* NEW: Vulnerability alerts - Optional grace window before we email about a still-vulnerable plugin, theme, or WordPress version. The scanner still lists it immediately, and we skip the email if you update it in time.
+* IMPROVED: Firewall - We now warn in country blocking settings when a full-page cache plugin is active, because cached pages can skip the PHP country check.
+* FIX: Vulnerability email grace window - After a MainWP settings apply, the saved number is used right away instead of a stale 0.
+* FIX: Firewall - The country-block cache warning now detects WP Super Cache. We were looking for the wrong plugin file.
+* FIX: Firewall - The country-block cache warning now shows on the Security Ninja settings page. Our admin CSS had been hiding notices that were not marked as ours.
+* IMPROVED: Events Logger - Scheduled email reports include username and role, IP and country when known, user agent, event type, description, site URL, timezone, and a link to the Events Logger in admin.
+* IMPROVED: Setup wizard - The finish button now uses the same brand style as the other primary buttons.
 
 = 5.311 =
 * 2026-11-12

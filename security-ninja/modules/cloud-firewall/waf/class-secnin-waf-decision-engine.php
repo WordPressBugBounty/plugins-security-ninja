@@ -536,6 +536,14 @@ class Secnin_Waf_Decision_Engine {
 			if ( ! $value || empty( $rules[ $surface ] ) || ! is_array( $rules[ $surface ] ) ) {
 				continue;
 			}
+			if ( 'user_agent' === $surface ) {
+				$ua_allowlist = isset( $this->config['ua_allowlist'] ) && is_array( $this->config['ua_allowlist'] )
+					? $this->config['ua_allowlist']
+					: array();
+				if ( self::ua_is_allowlisted( $value, $ua_allowlist ) ) {
+					continue;
+				}
+			}
 			foreach ( $rules[ $surface ] as $key => $pattern ) {
 				if ( $payment && 'query_string' === $surface ) {
 					$skip_q = ( class_exists( 'Secnin_Waf_Woo_Payment_Surface', false ) && Secnin_Waf_Woo_Payment_Surface::should_skip_query_rule( $key ) )
@@ -567,6 +575,34 @@ class Secnin_Waf_Decision_Engine {
 						'message'      => 'referrer',
 					);
 				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a user agent matches any allowlisted substring.
+	 *
+	 * Entries shorter than 3 characters are ignored (same rule as the
+	 * wf_sn_cf_allowlist_user_agents filter sanitizer).
+	 *
+	 * @param string $user_agent User agent string.
+	 * @param array  $allowlist  Substring list (from filter, baked into WAF config).
+	 * @return bool
+	 */
+	public static function ua_is_allowlisted( $user_agent, $allowlist ) {
+		$user_agent = (string) $user_agent;
+		if ( '' === $user_agent || ! is_array( $allowlist ) ) {
+			return false;
+		}
+		foreach ( $allowlist as $needle ) {
+			$needle = trim( (string) $needle );
+			$len    = function_exists( 'mb_strlen' ) ? mb_strlen( $needle ) : strlen( $needle );
+			if ( $len < 3 ) {
+				continue;
+			}
+			if ( false !== stripos( $user_agent, $needle ) ) {
+				return true;
 			}
 		}
 		return false;

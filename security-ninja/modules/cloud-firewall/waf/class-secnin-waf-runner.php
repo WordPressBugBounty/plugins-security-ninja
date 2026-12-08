@@ -91,9 +91,15 @@ class Secnin_Waf_Runner {
 			if ( ! class_exists( 'Secnin_Waf_Decision_Engine', false ) ) {
 				return;
 			}
+			if ( ! method_exists( 'Secnin_Waf_Decision_Engine', 'decide' ) ) {
+				return;
+			}
 
 			$engine   = new Secnin_Waf_Decision_Engine( $this->config, $_SERVER, $_REQUEST, $_COOKIE, array() );
 			$decision = $engine->decide();
+			if ( ! is_object( $decision ) ) {
+				return;
+			}
 
 			if ( ! empty( $decision->capabilities ) && is_array( $decision->capabilities ) ) {
 				foreach ( $decision->capabilities as $cap => $on ) {

@@ -80,12 +80,16 @@ jQuery(document).ready(function ($) {
     $('#wf_sn_cf_blocked_countries').trigger('change');
   });
 
-  $('#wf-cf-ip-test').on('keydown', function (e) {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      $('#wf-cf-do-test-ip').trigger('click');
-    }
-  });
+  if ($('#wf-cf-ip-test').length) {
+    $('#wf-cf-ip-test').on('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if ($('#wf-cf-do-test-ip').length) {
+          $('#wf-cf-do-test-ip').trigger('click');
+        }
+      }
+    });
+  }
 
   $('#sn-cf-ip-search').on('keydown', function (e) {
     if (e.key === 'Enter') {
@@ -266,28 +270,27 @@ jQuery(document).ready(function ($) {
     $('#sn-firewall-settings-form').submit();
   });
 
-  // Test IP
-  $('#wf-cf-do-test-ip').on('click', function (e) {
-    e.preventDefault();
+  // Test IP (Pro only; element absent in Free)
+  if ($('#wf-cf-do-test-ip').length) {
+    $('#wf-cf-do-test-ip').on('click', function (e) {
+      e.preventDefault();
 
-    var data = {
-      action: 'sn_test_ip',
-      ip: $('#wf-cf-ip-test').val(),
-      _ajax_nonce: wf_sn_cf.nonce
-    };
+      var data = {
+        action: 'sn_test_ip',
+        ip: $('#wf-cf-ip-test').val(),
+        _ajax_nonce: wf_sn_cf.nonce
+      };
 
-    $.post(ajaxurl, data, function (response) {
-      if (response.data && response.success) {
-        jQuery('#wf-cf-do-test-ip-result').html(response.data);
-        // alert(response.data);
-      } else {
-        jQuery('#wf-cf-do-test-ip-result').html(response.data);
-
-        //        alert('An undocumented error has occurred. Page will automatically reload.');
-        window.location.reload();
-      }
-    }, 'json');
-  });
+      $.post(ajaxurl, data, function (response) {
+        if (response.data && response.success) {
+          jQuery('#wf-cf-do-test-ip-result').html(response.data);
+        } else {
+          jQuery('#wf-cf-do-test-ip-result').html(response.data);
+          window.location.reload();
+        }
+      }, 'json');
+    });
+  }
 
   // --- IP Management tab ---
   if ($('#sn-cf-ip-table').length && typeof wf_sn_cf.ip_entries !== 'undefined') {

@@ -54,7 +54,12 @@ if ( ! $force_web && ( 'cli' === $sapi || 'phpdbg' === $sapi ) ) {
 try {
 	$waf_dir = dirname( __FILE__ );
 	$runner_file = $waf_dir . '/class-secnin-waf-runner.php';
+	// Fail-fast when the runtime bundle is incomplete or the plugin/data dir was removed.
 	if ( ! is_readable( $runner_file ) ) {
+		return;
+	}
+	$engine_file = $waf_dir . '/class-secnin-waf-decision-engine.php';
+	if ( ! is_readable( $engine_file ) ) {
 		return;
 	}
 

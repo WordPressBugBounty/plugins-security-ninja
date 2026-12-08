@@ -443,13 +443,22 @@ class Secnin_Waf_Lifecycle {
 			);
 		}
 
+		// Fail-fast and fail-open: never block, never fatal if the runtime is gone,
+		// unreadable, or throws. Healthy installs behave the same as before.
 		return "<?php\n"
 			. "// Security Ninja Early Firewall proxy (" . self::PROXY_MARKER . ").\n"
 			. "// Before removing this file, verify auto_prepend_file does not point here.\n"
 			. $chain
 			. "\$__secnin_waf_target = __DIR__ . " . var_export( $rel, true ) . ";\n"
-			. "if (is_string(\$__secnin_waf_target) && file_exists(\$__secnin_waf_target)) {\n"
+			. "if (!is_string(\$__secnin_waf_target) || \$__secnin_waf_target === '' || !is_readable(\$__secnin_waf_target)) {\n"
+			. "\treturn;\n"
+			. "}\n"
+			. "try {\n"
 			. "\tinclude_once \$__secnin_waf_target;\n"
+			. "} catch (\\Throwable \$__secnin_waf_e) {\n"
+			. "\treturn;\n"
+			. "} catch (\\Exception \$__secnin_waf_e) {\n"
+			. "\treturn;\n"
 			. "}\n";
 	}
 
@@ -966,20 +975,70 @@ class Secnin_Waf_Lifecycle {
 	/**
 	 * Wipe private WAF data directory when safe (uninstall / data removal).
 	 *
+	 * @param array $args Optional. Set force=true after an inert stub is in place
+	 *                    so uninstall can remove runtime even if PHP still prepends.
 	 * @return bool
 	 */
-	public static function wipe_data_dir_if_safe() {
+	public static function wipe_data_dir_if_safe( $args = array() ) {
 		$dir = self::get_data_dir();
 		if ( ! is_dir( $dir ) ) {
 			return true;
 		}
+		$force = ! empty( $args['force'] );
 		$ours  = self::get_bootstrap_path();
 		$still = self::prepend_still_ours( self::current_auto_prepend(), $ours );
 		if ( $still ) {
 			self::write_inert_proxy_stub( $ours );
-			return false;
+			if ( ! $force ) {
+				return false;
+			}
 		}
 		return self::rrmdir( $dir );
+	}
+
+	/**
+	 * Clear the owned root proxy without waiting for user_ini TTL or loopback.
+	 *
+	 * Deletes when PHP is not currently prepending it; otherwise writes an inert
+	 * stub so a missing plugin/runtime cannot fatal or hang the request.
+	 *
+	 * @return array{removed:bool,inert:bool,path:string}
+	 */
+	public static function force_clear_bootstrap_proxy() {
+		$ours = self::get_bootstrap_path();
+		if ( ! is_file( $ours ) || ! self::proxy_is_owned( $ours ) ) {
+			return array(
+				'removed' => ! is_file( $ours ),
+				'inert'   => false,
+				'path'    => $ours,
+			);
+		}
+
+		$still = self::prepend_still_ours( self::current_auto_prepend(), $ours );
+		if ( $still ) {
+			self::write_inert_proxy_stub( $ours );
+			return array(
+				'removed' => false,
+				'inert'   => true,
+				'path'    => $ours,
+			);
+		}
+
+		$deleted = @unlink( $ours ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink
+		if ( $deleted || ! is_file( $ours ) ) {
+			return array(
+				'removed' => true,
+				'inert'   => false,
+				'path'    => $ours,
+			);
+		}
+
+		self::write_inert_proxy_stub( $ours );
+		return array(
+			'removed' => false,
+			'inert'   => true,
+			'path'    => $ours,
+		);
 	}
 
 	/**
@@ -1031,19 +1090,27 @@ class Secnin_Waf_Lifecycle {
 	/**
 	 * Safe uninstall entry for Free/Pro deactivation paths.
 	 *
-	 * Removes owned markers; does not delete proxy until finish_removal_if_safe().
-	 * On marker write failure: keep inert stub and surface failed_safe.
+	 * Always removes owned .user.ini / .htaccess markers and clears the root
+	 * bootstrap (delete when safe, otherwise an inert fail-open stub). Also wipes
+	 * the private data directory: Freemius replaces register_uninstall_hook and
+	 * rejects uninstall.php, so deactivate is the reliable cleanup point before
+	 * Plugins-screen delete. Does not wait for user_ini TTL or loopback.
 	 *
-	 * @param array $args Args.
-	 * @return array{success:bool,message:string}
+	 * @param array $args Args. Pass keep_data=true to retain the data directory.
+	 * @return array{success:bool,message:string,data?:array}
 	 */
 	public static function safe_deactivate_cleanup( $args = array() ) {
 		$result = self::begin_removal( $args );
+		$proxy  = self::force_clear_bootstrap_proxy();
+		// Default: wipe runtime data on deactivate so delete leftovers cannot remain
+		// when Freemius skips the uninstall callback.
+		$keep_data = ! empty( $args['keep_data'] );
+		$wiped     = false;
+		if ( ! $keep_data ) {
+			$wiped = self::wipe_data_dir_if_safe( array( 'force' => true ) );
+		}
+
 		if ( empty( $result['success'] ) ) {
-			$ours = self::get_bootstrap_path();
-			if ( file_exists( $ours ) && self::proxy_is_owned( $ours ) ) {
-				self::write_inert_proxy_stub( $ours );
-			}
 			if ( class_exists( __NAMESPACE__ . '\\Secnin_Waf_Extended' ) ) {
 				Secnin_Waf_Extended::update(
 					array(
@@ -1052,13 +1119,78 @@ class Secnin_Waf_Lifecycle {
 					)
 				);
 			}
+			if ( ! isset( $result['data'] ) || ! is_array( $result['data'] ) ) {
+				$result['data'] = array();
+			}
+			$result['data']['proxy']         = $proxy;
+			$result['data']['data_dir_wiped'] = (bool) $wiped;
 			return $result;
 		}
-		// Attempt immediate finish when prepend already cleared (mod_php often instant).
+
+		// Prefer an immediate finish when PHP already stopped prepending us.
 		$finish = self::finish_removal_if_safe();
 		if ( ! empty( $finish['success'] ) ) {
+			$finish['data']                   = isset( $finish['data'] ) && is_array( $finish['data'] ) ? $finish['data'] : array();
+			$finish['data']['proxy']          = $proxy;
+			$finish['data']['data_dir_wiped'] = (bool) $wiped;
 			return $finish;
 		}
+
+		// Markers are gone; proxy deleted or inert. Treat deactivate cleanup as done
+		// even when TTL/loopback would still delay a classic finish_removal.
+		if ( class_exists( __NAMESPACE__ . '\\Secnin_Waf_Extended' ) ) {
+			$status = ! empty( $proxy['removed'] ) ? 'off' : 'removal_pending';
+			$mode   = ! empty( $proxy['removed'] ) ? 'legacy' : 'extended';
+			Secnin_Waf_Extended::update(
+				array(
+					'mode'          => $mode,
+					'status'        => $status,
+					'install_error' => '',
+					'install_hint'  => '',
+					'prepend_path'  => ! empty( $proxy['removed'] ) ? '' : (string) $proxy['path'],
+				)
+			);
+		}
+
+		return array(
+			'success' => true,
+			'message' => ! empty( $proxy['removed'] )
+				? __( 'Early Firewall configuration removed.', 'security-ninja' )
+				: __( 'Early Firewall markers removed. An inert bootstrap stub remains until PHP stops prepending it.', 'security-ninja' ),
+			'data'    => array(
+				'htaccess'        => isset( $result['data']['htaccess'] ) ? $result['data']['htaccess'] : null,
+				'user_ini'        => isset( $result['data']['user_ini'] ) ? $result['data']['user_ini'] : null,
+				'proxy'           => $proxy,
+				'data_dir_wiped'  => (bool) $wiped,
+			),
+		);
+	}
+
+	/**
+	 * Full Early Firewall cleanup for plugin uninstall / delete.
+	 *
+	 * Removes markers, clears bootstrap, wipes the data directory, and deletes
+	 * WAF options. Safe when called after deactivate or from register_uninstall_hook.
+	 *
+	 * @param array $args Args.
+	 * @return array{success:bool,message:string,data?:array}
+	 */
+	public static function safe_uninstall_cleanup( $args = array() ) {
+		$result = self::safe_deactivate_cleanup( $args );
+		// Inert stub (if any) no longer needs runtime files — force wipe.
+		$wiped = self::wipe_data_dir_if_safe( array( 'force' => true ) );
+		self::delete_waf_options();
+
+		if ( ! isset( $result['data'] ) || ! is_array( $result['data'] ) ) {
+			$result['data'] = array();
+		}
+		$result['data']['data_dir_wiped'] = (bool) $wiped;
+
+		if ( empty( $result['success'] ) ) {
+			return $result;
+		}
+
+		$result['message'] = __( 'Early Firewall fully removed.', 'security-ninja' );
 		return $result;
 	}
 }

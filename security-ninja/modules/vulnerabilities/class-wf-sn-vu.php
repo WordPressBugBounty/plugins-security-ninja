@@ -104,6 +104,7 @@ class Wf_Sn_Vu {
             return;
         }
         $vulns = self::prune_vulnerabilities_for_email( $vulns );
+        $vulns = self::apply_email_grace_window( $vulns );
         if ( empty( $vulns['plugins'] ) && empty( $vulns['themes'] ) && empty( $vulns['wordpress'] ) ) {
             return;
         }
@@ -197,26 +198,122 @@ class Wf_Sn_Vu {
     }
 
     /**
+     * Normalize a version string for version_compare only.
+     *
+     * Trims whitespace, strips a leading v/V and leading dots. Values that are
+     * still not digit-led are treated as empty. Never rtrim( $ver, '.0' ): that
+     * character class turns 5.10.0 into 5.1.
+     *
+     * @param mixed $version Raw version value.
+     * @return string Digits-led version or empty string.
+     */
+    public static function normalize_version_for_compare( $version ) {
+        $version = trim( (string) $version );
+        $version = ltrim( $version, "vV" );
+        $version = ltrim( $version, '.' );
+        if ( '' === $version || !preg_match( '/^\\d/', $version ) ) {
+            return '';
+        }
+        return $version;
+    }
+
+    /**
+     * First affected version for a row, if known.
+     *
+     * Prefers optional feed field versionStartIncluding. When that field is
+     * absent or empty, parses a strict "from X through|before Y" phrase from
+     * the description. Ignores n/a and 0.
+     *
+     * @param array $row Vulnerability row.
+     * @return string Normalized start version or empty string.
+     */
+    public static function get_version_start_including( $row ) {
+        if ( !is_array( $row ) ) {
+            return '';
+        }
+        $has_start_field = isset( $row['versionStartIncluding'] ) && is_string( $row['versionStartIncluding'] ) && '' !== $row['versionStartIncluding'];
+        if ( $has_start_field ) {
+            return self::normalize_version_for_compare( $row['versionStartIncluding'] );
+        }
+        $description = ( isset( $row['description'] ) ? (string) $row['description'] : '' );
+        if ( '' === $description ) {
+            return '';
+        }
+        if ( !preg_match( '/\\bfrom\\s+v?(\\d[\\w.]*)\\s+(?:through|before)\\s+v?\\d/i', $description, $matches ) ) {
+            return '';
+        }
+        $candidate = ( isset( $matches[1] ) ? (string) $matches[1] : '' );
+        if ( '' === $candidate || '0' === $candidate || 0 === strcasecmp( $candidate, 'n/a' ) ) {
+            return '';
+        }
+        return self::normalize_version_for_compare( $candidate );
+    }
+
+    /**
      * Whether an installed version still matches a vulnerability row's version rules.
+     *
+     * Shared by email prune, legacy scans, and the streaming dashboard scans.
+     * Do not fall through from a failed EndExcluding check into Impact on the same row.
      *
      * @param string $installed_version Installed version string.
      * @param array  $row               Vulnerability row.
      * @return bool
      */
     public static function installed_version_still_vulnerable( $installed_version, $row ) {
-        if ( !is_array( $row ) || '' === (string) $installed_version ) {
+        if ( !is_array( $row ) ) {
             return false;
         }
-        // Shared by email prune + legacy plugin scan: EndExcluding when present, else Impact.
-        // Do not fall through from a failed EndExcluding check into Impact on the same row.
-        // Never rtrim( $ver, '.0' ): that character class turns 5.10.0 into 5.1.
+        $installed = self::normalize_version_for_compare( $installed_version );
+        if ( '' === $installed ) {
+            return false;
+        }
+        $start = self::get_version_start_including( $row );
+        if ( '' !== $start && version_compare( $installed, $start, '<' ) ) {
+            return false;
+        }
         if ( isset( $row['versionEndExcluding'] ) && '' !== $row['versionEndExcluding'] ) {
-            return version_compare( $installed_version, (string) $row['versionEndExcluding'], '<' );
+            $end_excluding = self::normalize_version_for_compare( $row['versionEndExcluding'] );
+            if ( '' !== $end_excluding ) {
+                return version_compare( $installed, $end_excluding, '<' );
+            }
         }
         if ( isset( $row['versionImpact'] ) && '' !== $row['versionImpact'] ) {
-            return version_compare( $installed_version, (string) $row['versionImpact'], '<=' );
+            $impact = self::normalize_version_for_compare( $row['versionImpact'] );
+            if ( '' !== $impact ) {
+                return version_compare( $installed, $impact, '<=' );
+            }
         }
         return false;
+    }
+
+    /**
+     * Build the vulnerability result row shape used by the dashboard scanners.
+     *
+     * @param array  $decoded_line Feed row.
+     * @param string $name         Plugin or theme name.
+     * @param string $installed    Installed version.
+     * @return array
+     */
+    private static function build_vulnerability_match_data( $decoded_line, $name, $installed ) {
+        $vulnerability_data = array(
+            'name'             => $name,
+            'desc'             => ( isset( $decoded_line['description'] ) ? $decoded_line['description'] : '' ),
+            'installedVersion' => $installed,
+            'CVE_ID'           => ( isset( $decoded_line['CVE_ID'] ) ? $decoded_line['CVE_ID'] : '' ),
+            'refs'             => ( isset( $decoded_line['refs'] ) ? $decoded_line['refs'] : array() ),
+        );
+        $end_raw = ( isset( $decoded_line['versionEndExcluding'] ) ? (string) $decoded_line['versionEndExcluding'] : '' );
+        if ( '' !== $end_raw && '' !== self::normalize_version_for_compare( $end_raw ) ) {
+            $vulnerability_data['versionEndExcluding'] = $decoded_line['versionEndExcluding'];
+            return $vulnerability_data;
+        }
+        if ( isset( $decoded_line['versionImpact'] ) ) {
+            $vulnerability_data['versionImpact'] = $decoded_line['versionImpact'];
+        }
+        if ( isset( $decoded_line['recommendation'] ) ) {
+            $vulnerability_data['recommendation'] = $decoded_line['recommendation'];
+        }
+        return $vulnerability_data;
     }
 
     /**
@@ -280,6 +377,72 @@ class Wf_Sn_Vu {
     }
 
     /**
+     * Configured email grace window in days (0 means send immediately).
+     *
+     * @return int 0-14
+     */
+    public static function get_email_grace_days() {
+        $options = self::get_options();
+        $days = 0;
+        if ( is_array( $options ) && isset( $options['email_grace_days'] ) ) {
+            $days = (int) $options['email_grace_days'];
+        }
+        if ( $days < 0 ) {
+            $days = 0;
+        }
+        if ( $days > 14 ) {
+            $days = 14;
+        }
+        return $days;
+    }
+
+    /**
+     * Drop findings first seen less than the grace window ago.
+     *
+     * Dashboard and Events Logger are unchanged. Only the email path should call this.
+     * First-seen timestamps are stored only while a grace window is set. Findings
+     * that are updated away before the window ends never reach the email.
+     *
+     * @param array $vulns Pruned vulnerability results.
+     * @return array Findings that have passed the grace window.
+     */
+    public static function apply_email_grace_window( $vulns ) {
+        if ( !is_array( $vulns ) ) {
+            return array();
+        }
+        $days = self::get_email_grace_days();
+        if ( $days <= 0 ) {
+            return $vulns;
+        }
+        $now = time();
+        $stored = get_option( 'wf_sn_vu_email_first_seen', array() );
+        if ( !is_array( $stored ) ) {
+            $stored = array();
+        }
+        $next = array();
+        $kept = array();
+        foreach ( array('plugins', 'themes', 'wordpress') as $type ) {
+            if ( empty( $vulns[$type] ) || !is_array( $vulns[$type] ) ) {
+                continue;
+            }
+            foreach ( $vulns[$type] as $slug => $row ) {
+                $cve = ( is_array( $row ) && isset( $row['CVE_ID'] ) ? (string) $row['CVE_ID'] : '' );
+                $key = $type . '|' . $slug . '|' . $cve;
+                $first = ( isset( $stored[$key] ) ? (int) $stored[$key] : $now );
+                if ( $first <= 0 ) {
+                    $first = $now;
+                }
+                $next[$key] = $first;
+                if ( $now - $first >= $days * DAY_IN_SECONDS ) {
+                    $kept[$type][$slug] = $row;
+                }
+            }
+        }
+        update_option( 'wf_sn_vu_email_first_seen', $next, false );
+        return $kept;
+    }
+
+    /**
      * do_action_upgrader_process_complete.
      *
      * @author  Lars Koudal
@@ -315,6 +478,7 @@ class Wf_Sn_Vu {
             'enable_admin_notification' => true,
             'enable_email_notice'       => false,
             'email_notice_recipient'    => '',
+            'email_grace_days'          => 0,
             'ignored_plugin_slugs'      => '',
         );
         // Ensure $options is an array
@@ -2394,6 +2558,54 @@ class Wf_Sn_Vu {
 							</tr>
 
 							<tr>
+								<th scope="row"><label for="wf_sn_vu_settings_group_email_grace_days">
+										<h3><?php 
+        esc_html_e( 'Email grace window', 'security-ninja' );
+        ?></h3>
+										<p class="description"><?php 
+        esc_html_e( 'Optional wait before we email about a newly found, still-vulnerable plugin, theme, or WordPress version. The scanner and Events Logger still show the finding immediately. If you update it within the window, we do not send that email.', 'security-ninja' );
+        ?></p>
+									</label></th>
+								<td class="sn-cf-options">
+									<?php 
+        $grace_days = ( isset( self::$options['email_grace_days'] ) ? (int) self::$options['email_grace_days'] : 0 );
+        ?>
+									<select name="wf_sn_vu_settings_group[email_grace_days]" id="wf_sn_vu_settings_group_email_grace_days">
+										<?php 
+        $grace_choices = array(
+            0  => __( 'Send as soon as we find it', 'security-ninja' ),
+            1  => __( 'Wait 1 day', 'security-ninja' ),
+            3  => __( 'Wait 3 days', 'security-ninja' ),
+            7  => __( 'Wait 7 days', 'security-ninja' ),
+            14 => __( 'Wait 14 days', 'security-ninja' ),
+        );
+        if ( !isset( $grace_choices[$grace_days] ) ) {
+            $grace_choices[$grace_days] = sprintf( 
+                /* translators: %d: number of days */
+                _n(
+                    'Wait %d day',
+                    'Wait %d days',
+                    $grace_days,
+                    'security-ninja'
+                ),
+                $grace_days
+             );
+            ksort( $grace_choices, SORT_NUMERIC );
+        }
+        foreach ( $grace_choices as $value => $label ) {
+            printf(
+                '<option value="%1$d"%2$s>%3$s</option>',
+                (int) $value,
+                selected( $grace_days, (int) $value, false ),
+                esc_html( $label )
+            );
+        }
+        ?>
+									</select>
+								</td>
+							</tr>
+
+							<tr>
 								<th scope="row"><label for="wf_sn_vu_settings_group_ignored_plugin_slugs">
 										<h3><?php 
         esc_html_e( 'Ignored Plugins & Themes', 'security-ninja' );
@@ -2634,6 +2846,7 @@ class Wf_Sn_Vu {
             'enable_admin_notification' => 0,
             'enable_email_notice'       => 0,
             'email_notice_recipient'    => '',
+            'email_grace_days'          => 0,
             'ignored_plugin_slugs'      => '',
         );
         if ( !is_array( $values ) ) {
@@ -2651,6 +2864,16 @@ class Wf_Sn_Vu {
                     break;
                 case 'email_notice_recipient':
                     $sanitized_values[$key] = sanitize_text_field( $value );
+                    break;
+                case 'email_grace_days':
+                    $days = (int) $value;
+                    if ( $days < 0 ) {
+                        $days = 0;
+                    }
+                    if ( $days > 14 ) {
+                        $days = 14;
+                    }
+                    $sanitized_values[$key] = $days;
                     break;
                 case 'ignored_plugin_slugs':
                     // Sanitize plugin slugs - remove empty lines and trim whitespace
@@ -2795,42 +3018,8 @@ class Wf_Sn_Vu {
             if ( !$installed_plugin ) {
                 continue;
             }
-            // Check for vulnerabilities
-            $is_vulnerable = false;
-            $vulnerability_data = array();
-            // Check versionEndExcluding
-            if ( isset( $decoded_line['versionEndExcluding'] ) && '' !== $decoded_line['versionEndExcluding'] ) {
-                if ( version_compare( $installed_plugin['Version'], $decoded_line['versionEndExcluding'], '<' ) ) {
-                    $is_vulnerable = true;
-                    $vulnerability_data = array(
-                        'name'                => $installed_plugin['Name'],
-                        'desc'                => ( isset( $decoded_line['description'] ) ? $decoded_line['description'] : '' ),
-                        'installedVersion'    => $installed_plugin['Version'],
-                        'versionEndExcluding' => $decoded_line['versionEndExcluding'],
-                        'CVE_ID'              => $decoded_line['CVE_ID'],
-                        'refs'                => ( isset( $decoded_line['refs'] ) ? $decoded_line['refs'] : array() ),
-                    );
-                }
-            }
-            // Check versionImpact
-            if ( !$is_vulnerable && isset( $decoded_line['versionImpact'] ) && '' !== $decoded_line['versionImpact'] ) {
-                if ( version_compare( $installed_plugin['Version'], $decoded_line['versionImpact'], '<=' ) ) {
-                    $is_vulnerable = true;
-                    $vulnerability_data = array(
-                        'name'             => $installed_plugin['Name'],
-                        'desc'             => ( isset( $decoded_line['description'] ) ? $decoded_line['description'] : '' ),
-                        'installedVersion' => $installed_plugin['Version'],
-                        'versionImpact'    => $decoded_line['versionImpact'],
-                        'CVE_ID'           => $decoded_line['CVE_ID'],
-                        'refs'             => ( isset( $decoded_line['refs'] ) ? $decoded_line['refs'] : array() ),
-                    );
-                    if ( isset( $decoded_line['recommendation'] ) ) {
-                        $vulnerability_data['recommendation'] = $decoded_line['recommendation'];
-                    }
-                }
-            }
-            if ( $is_vulnerable ) {
-                $found_vulnerabilities[$plugin_slug] = $vulnerability_data;
+            if ( self::installed_version_still_vulnerable( $installed_plugin['Version'], $decoded_line ) ) {
+                $found_vulnerabilities[$plugin_slug] = self::build_vulnerability_match_data( $decoded_line, $installed_plugin['Name'], $installed_plugin['Version'] );
             }
         }
         $scan_stats['vulnerabilities_found'] = count( $found_vulnerabilities );
@@ -3194,42 +3383,8 @@ class Wf_Sn_Vu {
             if ( !$installed_theme ) {
                 continue;
             }
-            // Check for vulnerabilities (same rule as plugins: EndExcluding exclusive, else Impact).
-            $is_vulnerable = false;
-            $vulnerability_data = array();
-            // Check versionEndExcluding (raw compare; never rtrim character-class '.0').
-            if ( isset( $decoded_line['versionEndExcluding'] ) && '' !== $decoded_line['versionEndExcluding'] ) {
-                if ( version_compare( $installed_theme['Version'], (string) $decoded_line['versionEndExcluding'], '<' ) ) {
-                    $is_vulnerable = true;
-                    $vulnerability_data = array(
-                        'name'                => $installed_theme['Name'],
-                        'desc'                => ( isset( $decoded_line['description'] ) ? $decoded_line['description'] : '' ),
-                        'installedVersion'    => $installed_theme['Version'],
-                        'versionEndExcluding' => $decoded_line['versionEndExcluding'],
-                        'CVE_ID'              => $decoded_line['CVE_ID'],
-                        'refs'                => ( isset( $decoded_line['refs'] ) ? $decoded_line['refs'] : array() ),
-                    );
-                }
-            }
-            // Check versionImpact only when EndExcluding did not already match.
-            if ( !$is_vulnerable && isset( $decoded_line['versionImpact'] ) && '' !== $decoded_line['versionImpact'] ) {
-                if ( version_compare( $installed_theme['Version'], (string) $decoded_line['versionImpact'], '<=' ) ) {
-                    $is_vulnerable = true;
-                    $vulnerability_data = array(
-                        'name'             => $installed_theme['Name'],
-                        'desc'             => ( isset( $decoded_line['description'] ) ? $decoded_line['description'] : '' ),
-                        'installedVersion' => $installed_theme['Version'],
-                        'versionImpact'    => $decoded_line['versionImpact'],
-                        'CVE_ID'           => $decoded_line['CVE_ID'],
-                        'refs'             => ( isset( $decoded_line['refs'] ) ? $decoded_line['refs'] : array() ),
-                    );
-                    if ( isset( $decoded_line['recommendation'] ) ) {
-                        $vulnerability_data['recommendation'] = $decoded_line['recommendation'];
-                    }
-                }
-            }
-            if ( $is_vulnerable ) {
-                $found_vulnerabilities[$theme_slug] = $vulnerability_data;
+            if ( self::installed_version_still_vulnerable( $installed_theme['Version'], $decoded_line ) ) {
+                $found_vulnerabilities[$theme_slug] = self::build_vulnerability_match_data( $decoded_line, $installed_theme['Name'], $installed_theme['Version'] );
             }
         }
         $scan_stats['vulnerabilities_found'] = count( $found_vulnerabilities );

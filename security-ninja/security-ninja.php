@@ -5,7 +5,7 @@ Plugin Name: Security Ninja
 Plugin URI: https://wpsecurityninja.com/
 Description: Check your site for security vulnerabilities and get precise suggestions for corrective actions on passwords, user accounts, file permissions, database security, version hiding, plugins, themes, security headers and other security aspects.
 Author: WP Security Ninja
-Version: 5.311
+Version: 5.312
 Requires at least: 4.7
 Requires PHP: 7.4
 Author URI: https://wpsecurityninja.com/
@@ -59,6 +59,8 @@ if ( function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
 if ( file_exists( __DIR__ . '/vendor/autoload.php' ) ) {
     require_once __DIR__ . '/vendor/autoload.php';
 }
+// Composer autoload already pulls in vendor/freemius/wordpress-sdk/start.php (autoload_files).
+// Freemius free/premium zips may still ship the legacy root path; keep it as fallback only.
 if ( !function_exists( '\\fs_dynamic_init' ) && file_exists( __DIR__ . '/freemius/start.php' ) ) {
     require_once __DIR__ . '/freemius/start.php';
 }
@@ -110,6 +112,9 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
     secnin_fs();
     // Signal that SDK was initiated.
     do_action( 'secnin_fs_loaded' );
+    // Freemius replaces register_uninstall_hook with its own callback; hook cleanup there
+    // (Freemius rejects packages that ship uninstall.php).
+    secnin_fs()->add_action( 'after_uninstall', array(__NAMESPACE__ . '\\WF_SN', 'uninstall') );
     define( 'WF_SN_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
     define( 'WF_SN_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
     define( 'WF_SN_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -675,7 +680,7 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
             );
             $schedule_tab = array(
                 'id'       => 'sn_schedule',
-                'class'    => '',
+                'class'    => 'profeature',
                 'label'    => esc_html__( 'Scheduler', 'security-ninja' ),
                 'callback' => array(__NAMESPACE__ . '\\Free_Render', 'render_scheduled_scanner_page'),
             );
@@ -1103,6 +1108,26 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
                 } else {
                     $firewall_options['2fa_remember_days'] = 0;
                 }
+                // Older exports omit this key. Keep the value already on this site.
+                if ( array_key_exists( 'rename_login_blocked_message', $firewall_options ) ) {
+                    if ( !class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Admin' ) ) {
+                        $admin_file = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/class-wf-sn-cf-admin.php';
+                        if ( is_readable( $admin_file ) ) {
+                            require_once $admin_file;
+                        }
+                    }
+                    if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Cf_Admin' ) ) {
+                        $firewall_options['rename_login_blocked_message'] = Wf_Sn_Cf_Admin::sanitize_rename_login_blocked_message( $firewall_options['rename_login_blocked_message'] );
+                    } else {
+                        $message = sanitize_textarea_field( (string) $firewall_options['rename_login_blocked_message'] );
+                        if ( strlen( $message ) > 1500 ) {
+                            $message = substr( $message, 0, 1500 );
+                        }
+                        $firewall_options['rename_login_blocked_message'] = $message;
+                    }
+                } elseif ( isset( $existing_options['rename_login_blocked_message'] ) ) {
+                    $firewall_options['rename_login_blocked_message'] = $existing_options['rename_login_blocked_message'];
+                }
                 $keep = array_fill_keys( array_keys( $existing_options ), true );
                 foreach ( array('autoban_rules', 'whitelist_notes', 'blacklist_notes') as $extra ) {
                     $keep[$extra] = true;
@@ -1142,6 +1167,13 @@ if ( !function_exists( '\\WPSecurityNinja\\Plugin\\secnin_fs' ) ) {
             }
             if ( !empty( $import_wf_data['vulns'] ) && is_array( $import_wf_data['vulns'] ) ) {
                 $vulns = $import_wf_data['vulns'];
+                // Older exports omit this key. Keep the value already on this site.
+                if ( !array_key_exists( 'email_grace_days', $vulns ) ) {
+                    $existing_vulns = get_option( 'wf_sn_vu_settings_group', array() );
+                    if ( is_array( $existing_vulns ) && array_key_exists( 'email_grace_days', $existing_vulns ) ) {
+                        $vulns['email_grace_days'] = $existing_vulns['email_grace_days'];
+                    }
+                }
                 if ( class_exists( __NAMESPACE__ . '\\Wf_Sn_Vu' ) ) {
                     $vulns = \WPSecurityNinja\Plugin\Wf_Sn_Vu::sanitize_settings( $vulns );
                 }
