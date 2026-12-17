@@ -51,17 +51,8 @@ class Wf_Sn_El {
             add_action( 'admin_enqueue_scripts', array(__NAMESPACE__ . '\\Wf_Sn_El', 'enqueue_scripts') );
             add_action( 'wp_ajax_sn_el_truncate_log', array(__NAMESPACE__ . '\\Wf_Sn_El', 'ajax_truncate_log') );
         }
-        // Schedule prune once; throttle the cron-array lookup on anonymous frontends.
-        $should_check_prune = is_admin() || wp_doing_cron() || false === get_transient( 'secnin_el_prune_cron_checked' );
-        if ( $should_check_prune ) {
-            $prune_scheduled = wp_next_scheduled( 'secnin_prune_logs_cron' );
-            if ( !$prune_scheduled ) {
-                $prune_scheduled = wp_schedule_event( time(), 'daily', 'secnin_prune_logs_cron' );
-            }
-            if ( $prune_scheduled && !is_admin() && !wp_doing_cron() ) {
-                set_transient( 'secnin_el_prune_cron_checked', 1, DAY_IN_SECONDS );
-            }
-        }
+        // Defer wp_schedule_event() to init so cron_schedules filters never trigger JIT textdomain loading before init.
+        add_action( 'init', array(__CLASS__, 'schedule_cron_jobs') );
         $notify_enabled = self::is_admin_notification_enabled();
         self::$is_active = self::is_active();
         // Admin-creation monitors serve two jobs:
@@ -89,12 +80,7 @@ class Wf_Sn_El {
             );
         }
         if ( $notify_enabled ) {
-            if ( !wp_next_scheduled( 'secnin_check_direct_admin_creation' ) ) {
-                wp_schedule_event( time(), 'hourly', 'secnin_check_direct_admin_creation' );
-            }
             add_action( 'secnin_check_direct_admin_creation', array(__CLASS__, 'check_direct_admin_creation') );
-        } else {
-            wp_clear_scheduled_hook( 'secnin_check_direct_admin_creation' );
         }
         if ( !self::$is_active ) {
             return;
@@ -119,6 +105,33 @@ class Wf_Sn_El {
     }
 
     /**
+     * Schedule Events Logger cron jobs on init so cron_schedules filters never run before init.
+     *
+     * @since 5.313
+     * @return void
+     */
+    public static function schedule_cron_jobs() {
+        // Schedule prune once; throttle the cron-array lookup on anonymous frontends.
+        $should_check_prune = is_admin() || wp_doing_cron() || false === get_transient( 'secnin_el_prune_cron_checked' );
+        if ( $should_check_prune ) {
+            $prune_scheduled = wp_next_scheduled( 'secnin_prune_logs_cron' );
+            if ( !$prune_scheduled ) {
+                $prune_scheduled = wp_schedule_event( time(), 'daily', 'secnin_prune_logs_cron' );
+            }
+            if ( $prune_scheduled && !is_admin() && !wp_doing_cron() ) {
+                set_transient( 'secnin_el_prune_cron_checked', 1, DAY_IN_SECONDS );
+            }
+        }
+        if ( self::is_admin_notification_enabled() ) {
+            if ( !wp_next_scheduled( 'secnin_check_direct_admin_creation' ) ) {
+                wp_schedule_event( time(), 'hourly', 'secnin_check_direct_admin_creation' );
+            }
+        } else {
+            wp_clear_scheduled_hook( 'secnin_check_direct_admin_creation' );
+        }
+    }
+
+    /**
      * Monitor creation of new admin users through WordPress
      *
      * @param int $user_id The ID of the newly created user
@@ -134,11 +147,7 @@ class Wf_Sn_El {
         wf_sn_el_modules::log_event(
             'security_ninja',
             'admin_created',
-            sprintf( 
-                /* translators: %s: username of the new administrator */
-                __( 'New administrator account created normally: %s', 'security-ninja' ),
-                $user->user_login
-             ),
+            sprintf( 'New administrator account created normally: %s', $user->user_login ),
             array(
                 'user_id' => $user_id,
             )
@@ -212,7 +221,7 @@ class Wf_Sn_El {
             wf_sn_el_modules::log_event(
                 'rest',
                 'auth_error',
-                __( 'REST authentication error', 'security-ninja' ),
+                'REST authentication error',
                 $payload,
                 get_current_user_id()
             );
@@ -292,11 +301,7 @@ class Wf_Sn_El {
                         wf_sn_el_modules::log_event(
                             'security_ninja',
                             'direct_admin_created',
-                            sprintf( 
-                                /* translators: %s: administrator username */
-                                __( 'WARNING: Administrator account created directly in database: %s', 'security-ninja' ),
-                                $admin->user_login
-                             ),
+                            sprintf( 'WARNING: Administrator account created directly in database: %s', $admin->user_login ),
                             array(
                                 'user_id' => $admin->ID,
                             )
@@ -510,7 +515,7 @@ class Wf_Sn_El {
                 wf_sn_el_modules::log_event(
                     'security_ninja',
                     'new_admin_notification_failed',
-                    esc_html__( 'Failed to send new admin notification email.', 'security-ninja' ),
+                    'Failed to send new admin notification email.',
                     array(
                         'new_admin' => $user->user_login,
                     )
@@ -520,7 +525,7 @@ class Wf_Sn_El {
             wf_sn_el_modules::log_event(
                 'security_ninja',
                 'new_admin_notification_error',
-                esc_html__( 'Error sending new admin notification email', 'security-ninja' ),
+                'Error sending new admin notification email',
                 array(
                     'error'     => $e->getMessage(),
                     'new_admin' => $user->user_login,
@@ -1268,7 +1273,8 @@ class Wf_Sn_El {
                 $enabled_modules = self::$options['email_modules'];
             }
             if ( is_null( $login_actions ) ) {
-                $login_actions = array('wp_login_failed');
+                // Failed logins are logged once by Wf_sn_cf::failed_login() (security_ninja / wp_login_failed).
+                $login_actions = array();
                 $security_ninja = array(
                     'security_ninja_done_testing',
                     'security_ninja_scheduled_scanner_done_cron',
@@ -1279,7 +1285,6 @@ class Wf_Sn_El {
                 // Premium version: actions that can be audited for premium users.
                 $users = array(
                     'user_register',
-                    'wp_login_failed',
                     'profile_update',
                     'password_reset',
                     'retrieve_password',
@@ -1480,7 +1485,7 @@ class Wf_Sn_El {
         wf_sn_el_modules::log_event(
             'security_ninja',
             'events_log_cleared',
-            __( 'Events log truncated by administrator.', 'security-ninja' ),
+            'Events log truncated by administrator.',
             array(
                 'user_id' => get_current_user_id(),
             )
@@ -1551,11 +1556,7 @@ class Wf_Sn_El {
             wf_sn_el_modules::log_event(
                 'security_ninja',
                 'prune_events_log',
-                sprintf( 
-                    // translators: %d: number of deleted rows
-                    esc_html__( 'Cron job: Emptied event logs. Deleted rows: %d', 'security-ninja' ),
-                    $deleted_rows
-                 ),
+                sprintf( 'Cron job: Emptied event logs. Deleted rows: %d', $deleted_rows ),
                 array(
                     'Deleted rows' => $deleted_rows,
                 )
@@ -1745,7 +1746,7 @@ class Wf_Sn_El {
                             wf_sn_el_modules::log_event(
                                 'security_ninja',
                                 'send_email_update',
-                                esc_html__( 'Email could not be sent.', 'security-ninja' ),
+                                'Email could not be sent.',
                                 array(
                                     'recipient' => $emrep,
                                 )
@@ -1754,7 +1755,7 @@ class Wf_Sn_El {
                             wf_sn_el_modules::log_event(
                                 'security_ninja',
                                 'send_email_update',
-                                esc_html__( 'Email update sent', 'security-ninja' ),
+                                'Email update sent',
                                 array(
                                     'recipient' => $emrep,
                                 )
@@ -1765,7 +1766,7 @@ class Wf_Sn_El {
                         wf_sn_el_modules::log_event(
                             'security_ninja',
                             'send_email_error',
-                            esc_html__( 'Email error occurred', 'security-ninja' ),
+                            'Email error occurred',
                             array(
                                 'error'     => $e->getMessage(),
                                 'recipient' => $emrep,
@@ -1779,7 +1780,7 @@ class Wf_Sn_El {
                     wf_sn_el_modules::log_event(
                         'security_ninja',
                         'send_email_update',
-                        __( 'Invalid email address.', 'security-ninja' ),
+                        'Invalid email address.',
                         array(
                             'recipient' => $emrep,
                         )

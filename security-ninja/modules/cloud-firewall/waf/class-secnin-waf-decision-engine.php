@@ -58,20 +58,47 @@ class Secnin_Waf_Decision_Engine {
 	private $flags;
 
 	/**
+	 * Unslashed POST fields (optional; null means none provided).
+	 *
+	 * @var array|null
+	 */
+	private $post;
+
+	/**
+	 * Uploaded files array ($_FILES shape; optional).
+	 *
+	 * @var array|null
+	 */
+	private $files;
+
+	/**
+	 * Optional raw request body (for tests; null allows lazy php://input read for JSON).
+	 *
+	 * @var string|null
+	 */
+	private $raw_body;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param array $config  Config payload.
-	 * @param array $server  $_SERVER.
-	 * @param array $request $_REQUEST.
-	 * @param array $cookies $_COOKIE.
-	 * @param array $flags   Extra flags.
+	 * @param array       $config   Config payload.
+	 * @param array       $server   $_SERVER.
+	 * @param array       $request  $_REQUEST.
+	 * @param array       $cookies  $_COOKIE.
+	 * @param array       $flags    Extra flags.
+	 * @param array|null  $post     Unslashed $_POST (optional).
+	 * @param array|null  $files    $_FILES (optional).
+	 * @param string|null $raw_body Optional raw body (tests); pass null in web requests.
 	 */
-	public function __construct( array $config, array $server = array(), array $request = array(), array $cookies = array(), array $flags = array() ) {
-		$this->config  = $config;
-		$this->server  = $server;
-		$this->request = $request;
-		$this->cookies = $cookies;
-		$this->flags   = $flags;
+	public function __construct( array $config, array $server = array(), array $request = array(), array $cookies = array(), array $flags = array(), $post = null, $files = null, $raw_body = null ) {
+		$this->config   = $config;
+		$this->server   = $server;
+		$this->request  = $request;
+		$this->cookies  = $cookies;
+		$this->flags    = $flags;
+		$this->post     = is_array( $post ) ? $post : null;
+		$this->files    = is_array( $files ) ? $files : null;
+		$this->raw_body = is_string( $raw_body ) ? $raw_body : null;
 	}
 
 	/**
@@ -179,6 +206,11 @@ class Secnin_Waf_Decision_Engine {
 				$blocked->ban_type     = isset( $bad['message'] ) ? (string) $bad['message'] : '';
 				$blocked->mark( 'blocked' );
 				return $blocked;
+			}
+
+			$post_result = $this->check_post_and_uploads( $decision );
+			if ( null !== $post_result ) {
+				return $post_result;
 			}
 		}
 
@@ -577,7 +609,147 @@ class Secnin_Waf_Decision_Engine {
 				}
 			}
 		}
+
+		if ( $query_string && ! empty( $rules['query_string_decoded'] ) && is_array( $rules['query_string_decoded'] ) ) {
+			$post_helper = dirname( __FILE__ ) . '/class-secnin-waf-post-inspector.php';
+			if ( ! class_exists( 'Secnin_Waf_Post_Inspector', false ) && is_readable( $post_helper ) ) {
+				require_once $post_helper;
+			}
+			$decoded_qs = class_exists( 'Secnin_Waf_Post_Inspector', false )
+				? Secnin_Waf_Post_Inspector::normalize_value( $query_string )
+				: strtolower( urldecode( $query_string ) );
+			if ( '' !== $decoded_qs ) {
+				foreach ( $rules['query_string_decoded'] as $key => $pattern ) {
+					if ( @preg_match( '#' . $pattern . '#i', $decoded_qs ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+						return array(
+							'matched_rule' => (string) $key,
+							'message'      => 'query_string',
+						);
+					}
+				}
+			}
+		}
+
 		return false;
+	}
+
+	/**
+	 * Inspect POST bodies, JSON payloads, and file uploads using narrow post_body rules.
+	 *
+	 * Skips when any wordpress_logged_in_* cookie is present (WordPress-level firewall
+	 * checks user capabilities and inspects logged-in users who lack edit_posts), on
+	 * WooCommerce/SureCart payment surfaces, or when mode is 'off'.
+	 *
+	 * @param Secnin_Waf_Decision $decision Ongoing allow decision (capabilities updated in place).
+	 * @return Secnin_Waf_Decision|null Returns a BLOCK or ALLOW_OBSERVED decision on match, or null to continue.
+	 */
+	private function check_post_and_uploads( Secnin_Waf_Decision $decision ) {
+		$post_helper = dirname( __FILE__ ) . '/class-secnin-waf-post-inspector.php';
+		if ( ! class_exists( 'Secnin_Waf_Post_Inspector', false ) && is_readable( $post_helper ) ) {
+			require_once $post_helper;
+		}
+		if ( ! class_exists( 'Secnin_Waf_Post_Inspector', false ) ) {
+			return null;
+		}
+
+		$config_mode = isset( $this->config['post_inspection_mode'] ) ? (string) $this->config['post_inspection_mode'] : 'block';
+		$mode        = Secnin_Waf_Post_Inspector::resolve_mode( $config_mode );
+		if ( 'off' === $mode ) {
+			$decision->mark( 'post_filter' );
+			return null;
+		}
+
+		if ( '' === Secnin_Waf_Post_Inspector::get_inspectable_method( $this->server ) ) {
+			$decision->mark( 'post_filter' );
+			return null;
+		}
+
+		// Early Firewall cannot check WordPress capabilities (edit_posts); defer logged-in
+		// users to WordPress-level firewall without marking post_filter complete.
+		if ( Secnin_Waf_Post_Inspector::has_wp_logged_in_cookie( $this->cookies ) ) {
+			return null;
+		}
+
+		// Skip WooCommerce and SureCart payment surfaces.
+		$woo_helper = dirname( __FILE__ ) . '/class-secnin-waf-woo-payment-surface.php';
+		if ( ! class_exists( 'Secnin_Waf_Woo_Payment_Surface', false ) && is_readable( $woo_helper ) ) {
+			require_once $woo_helper;
+		}
+		$sc_helper = dirname( __FILE__ ) . '/class-secnin-waf-surecart-payment-surface.php';
+		if ( ! class_exists( 'Secnin_Waf_Surecart_Payment_Surface', false ) && is_readable( $sc_helper ) ) {
+			require_once $sc_helper;
+		}
+		$woo_active = ! empty( $this->config['woocommerce_active'] );
+		$sc_active  = ! empty( $this->config['surecart_active'] );
+		if ( class_exists( 'Secnin_Waf_Woo_Payment_Surface', false ) ) {
+			$payment_ctx = Secnin_Waf_Woo_Payment_Surface::context_from_server( $this->server, $woo_active );
+			if ( Secnin_Waf_Woo_Payment_Surface::is_payment_request( $payment_ctx ) ) {
+				$decision->mark( 'post_filter' );
+				return null;
+			}
+		}
+		if ( class_exists( 'Secnin_Waf_Surecart_Payment_Surface', false ) ) {
+			$sc_ctx = Secnin_Waf_Surecart_Payment_Surface::context_from_server( $this->server, $sc_active );
+			if ( Secnin_Waf_Surecart_Payment_Surface::is_payment_request( $sc_ctx ) ) {
+				$decision->mark( 'post_filter' );
+				return null;
+			}
+		}
+
+		$post_rules = array();
+		if ( ! empty( $this->config['query_rules']['post_body'] ) && is_array( $this->config['query_rules']['post_body'] ) ) {
+			$post_rules = $this->config['query_rules']['post_body'];
+		} else {
+			$rules_file = dirname( __FILE__ ) . '/rules-8g.php';
+			if ( is_readable( $rules_file ) ) {
+				$loaded = include $rules_file;
+				if ( is_array( $loaded ) && ! empty( $loaded['post_body'] ) && is_array( $loaded['post_body'] ) ) {
+					$post_rules = $loaded['post_body'];
+				}
+			}
+		}
+
+		$post_data  = ( null !== $this->post ) ? $this->post : array();
+		$files_data = ( null !== $this->files ) ? $this->files : array();
+		$raw_body   = ( null !== $this->raw_body )
+			? $this->raw_body
+			: ( ( null !== $this->post || null !== $this->files ) ? null : '' );
+
+		$match = Secnin_Waf_Post_Inspector::inspect( $this->server, $post_data, $files_data, $post_rules, $raw_body );
+		$decision->mark( 'post_filter' );
+
+		if ( false === $match ) {
+			return null;
+		}
+
+		$matched_rule = isset( $match['matched_rule'] ) ? (string) $match['matched_rule'] : 'post_body:unknown';
+		$surface      = isset( $match['surface'] ) ? (string) $match['surface'] : 'post_body';
+		$field        = isset( $match['field'] ) ? (string) $match['field'] : 'unknown';
+
+		if ( 'log' === $mode ) {
+			$observed               = Secnin_Waf_Decision::make(
+				Secnin_Waf_Decision::ALLOW_OBSERVED,
+				$decision->ip,
+				'post_filter',
+				'Suspicious POST (would block): ' . $matched_rule . ' [field: ' . $field . ']'
+			);
+			$observed->capabilities = $decision->capabilities;
+			$observed->matched_rule = $matched_rule;
+			$observed->ban_type     = $surface;
+			return $observed;
+		}
+
+		$blocked               = Secnin_Waf_Decision::make(
+			Secnin_Waf_Decision::BLOCK,
+			$decision->ip,
+			'post_filter',
+			'Suspicious request: ' . $matched_rule
+		);
+		$blocked->capabilities = $decision->capabilities;
+		$blocked->matched_rule = $matched_rule;
+		$blocked->ban_type     = $surface;
+		$blocked->mark( 'blocked' );
+		return $blocked;
 	}
 
 	/**

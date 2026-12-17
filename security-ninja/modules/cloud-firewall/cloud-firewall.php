@@ -39,6 +39,20 @@ class Wf_sn_cf {
     public static $banned_ips = null;
 
     /**
+     * Per-request guard so failed logins are counted at most once per IP per HTTP request.
+     *
+     * @var array<string, bool>
+     */
+    private static $request_failed_login_ips = array();
+
+    /**
+     * Per-request guard so failed lost-password attempts are counted at most once per IP per HTTP request.
+     *
+     * @var array<string, bool>
+     */
+    private static $request_failed_lostpw_ips = array();
+
+    /**
      * Per-request cache for get_satellite_soften_info() keyed by IP (avoids duplicate ASN lookups).
      *
      * @var array<string, array{applies: bool, asn: int, as_label: string}>
@@ -162,7 +176,18 @@ class Wf_sn_cf {
             10,
             2
         );
-        add_action( 'wp_login_failed', array(__NAMESPACE__ . '\\wf_sn_cf', 'failed_login') );
+        add_action(
+            'wp_login_failed',
+            array(__NAMESPACE__ . '\\wf_sn_cf', 'failed_login'),
+            10,
+            2
+        );
+        add_action(
+            'application_password_failed_authentication',
+            array(__NAMESPACE__ . '\\wf_sn_cf', 'failed_application_password'),
+            10,
+            1
+        );
         if ( is_admin() ) {
             require_once WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/class-wf-sn-cf-admin.php';
             // add tab to Security Ninja tabs
@@ -235,14 +260,19 @@ class Wf_sn_cf {
         // admin-ajax (Fluent Forms and similar), which check_visitor() does not see.
         $skip_ban_enforcement = false;
         $skip_query_filter = false;
+        $skip_post_filter = false;
         if ( class_exists( __NAMESPACE__ . '\\Secnin_Waf_Extended' ) && Secnin_Waf_Extended::is_active() ) {
             $skip_ban = Secnin_Waf_Extended::early_capability_complete( 'local_bans' ) && Secnin_Waf_Extended::early_capability_complete( 'cloud_ips' );
             $skip_8g = Secnin_Waf_Extended::early_capability_complete( 'query_filter' );
+            $skip_post = Secnin_Waf_Extended::early_capability_complete( 'post_filter' );
             if ( $skip_ban ) {
                 $skip_ban_enforcement = true;
             }
             if ( $skip_8g ) {
                 $skip_query_filter = true;
+            }
+            if ( $skip_post ) {
+                $skip_post_filter = true;
             }
         }
         $current_user_ip = self::get_user_ip();
@@ -303,8 +333,8 @@ class Wf_sn_cf {
             );
             exit;
         }
-        // Only check if firewall is active. Skip when Early Firewall already applied the query rules.
-        if ( !$skip_query_filter && 1 === (int) self::$options['active'] && 1 === (int) self::$options['filterqueries'] ) {
+        // Only check if firewall is active. Skip query and/or POST checks when Early Firewall already ran them.
+        if ( (!$skip_query_filter || !$skip_post_filter) && 1 === (int) self::$options['active'] && 1 === (int) self::$options['filterqueries'] ) {
             // Determine if user is whitelisted (but still check for suspicious requests)
             $whitelisted_user = false;
             if ( current_user_can( 'manage_options' ) ) {
@@ -328,7 +358,10 @@ class Wf_sn_cf {
             // Login 2FA AJAX stays unscanned so the code step cannot be blocked.
             // Temporary-login tokens are left out of the query scan inside check_bad_queries().
             if ( !wp_doing_cron() && !(is_admin() && !wp_doing_ajax()) && !self::is_login_2fa_ajax() ) {
-                $bad_query = self::check_bad_queries();
+                $bad_query = ( !$skip_query_filter ? self::check_bad_queries() : false );
+                if ( false === $bad_query && !$skip_post_filter && !$whitelisted_user && !current_user_can( 'edit_posts' ) ) {
+                    $bad_query = self::check_post_and_uploads( $current_user_ip );
+                }
                 if ( $bad_query !== false ) {
                     // Detects if we are importing
                     if ( defined( 'WP_IMPORTING' ) && $bad_query ) {
@@ -360,6 +393,16 @@ class Wf_sn_cf {
                         if ( isset( $bad_query['blocked_host'] ) ) {
                             $extraarr['ban_type'] = 'blocked_host';
                             $extraarr['ban_reason'] = $bad_query['visitor_host'];
+                        }
+                        if ( isset( $bad_query['post_body'] ) ) {
+                            $extraarr['ban_type'] = 'post_body';
+                            $extraarr['ban_reason'] = $bad_query['matched_rule'];
+                            $extramessage = $bad_query['matched_rule'];
+                        }
+                        if ( isset( $bad_query['upload'] ) ) {
+                            $extraarr['ban_type'] = 'upload';
+                            $extraarr['ban_reason'] = $bad_query['matched_rule'];
+                            $extramessage = $bad_query['matched_rule'];
                         }
                         $extraarr = array_merge( $extraarr, $bad_query );
                         $extraarr['ip'] = $current_user_ip;
@@ -804,7 +847,7 @@ class Wf_sn_cf {
                         wf_sn_el_modules::log_event(
                             'security_ninja',
                             'blocked_ip_banned',
-                            __( 'IP is blocked.', 'security-ninja' ),
+                            'IP is blocked.',
                             array(
                                 'ip'         => $current_user_ip,
                                 'ban_reason' => $ban_reason,
@@ -821,7 +864,7 @@ class Wf_sn_cf {
                     wf_sn_el_modules::log_event(
                         'security_ninja',
                         'blocked_ip_banned',
-                        __( 'IP is blocked.', 'security-ninja' ),
+                        'IP is blocked.',
                         array(
                             'ip'         => $current_user_ip,
                             'ban_reason' => $ban_reason,
@@ -974,6 +1017,29 @@ class Wf_sn_cf {
                     break;
                 }
             }
+            if ( empty( $response ) ) {
+                $query_decoded_array = apply_filters( 'query_string_decoded_items', ( isset( $rules_8g['query_string_decoded'] ) && is_array( $rules_8g['query_string_decoded'] ) ? $rules_8g['query_string_decoded'] : array() ) );
+                if ( !empty( $query_decoded_array ) ) {
+                    $post_helper = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-post-inspector.php';
+                    if ( !class_exists( '\\Secnin_Waf_Post_Inspector', false ) && is_readable( $post_helper ) ) {
+                        require_once $post_helper;
+                    }
+                    $decoded_qs = ( class_exists( '\\Secnin_Waf_Post_Inspector', false ) ? \Secnin_Waf_Post_Inspector::normalize_value( $query_string_string ) : strtolower( urldecode( $query_string_string ) ) );
+                    if ( '' !== $decoded_qs ) {
+                        foreach ( $query_decoded_array as $key => $item ) {
+                            if ( preg_match( '#' . $item . '#i', $decoded_qs, $query_matches ) ) {
+                                $response = array(
+                                    'query_string'        => esc_html( $query_matches[0] ),
+                                    'query_string_string' => esc_html( $query_string_string ),
+                                    'matched_rule'        => esc_html( $key ),
+                                    'message'             => 'A match was found in the query string.',
+                                );
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
         }
         if ( empty( $response ) && $user_agent_string ) {
             // Developer filter (Free + Pro). Not a settings option.
@@ -1052,6 +1118,139 @@ class Wf_sn_cf {
     }
 
     /**
+     * Resolve effective POST/upload inspection mode (block | log | off).
+     *
+     * @since 5.313
+     * @return string
+     */
+    public static function get_post_inspection_mode() {
+        $post_helper = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-post-inspector.php';
+        if ( !class_exists( '\\Secnin_Waf_Post_Inspector', false ) && is_readable( $post_helper ) ) {
+            require_once $post_helper;
+        }
+        $default = ( defined( 'SECNIN_WAF_POST_INSPECTION_MODE' ) ? SECNIN_WAF_POST_INSPECTION_MODE : 'block' );
+        $mode = apply_filters( 'secnin_waf_post_inspection_mode', $default );
+        if ( class_exists( '\\Secnin_Waf_Post_Inspector', false ) ) {
+            return \Secnin_Waf_Post_Inspector::resolve_mode( ( is_string( $mode ) ? $mode : 'block' ) );
+        }
+        return ( in_array( $mode, array('block', 'log', 'off'), true ) ? $mode : 'block' );
+    }
+
+    /**
+     * Inspect POST bodies, JSON payloads, and uploaded files using narrow post_body rules.
+     *
+     * Skips Woo/SureCart payment surfaces, password/2FA fields, and when mode is 'off'.
+     * In 'log' mode logs a "would block" event with rule and field name only (never the value)
+     * and returns false so the request continues.
+     *
+     * @since 5.313
+     * @param string      $current_user_ip Visitor IP for logging.
+     * @param array|null  $post            Optional unslashed POST override (tests).
+     * @param array|null  $files           Optional $_FILES override (tests).
+     * @param string|null $raw_body        Optional raw body override (tests).
+     * @return array|false Blocking match array or false if allowed / logged only.
+     */
+    public static function check_post_and_uploads(
+        $current_user_ip = '',
+        $post = null,
+        $files = null,
+        $raw_body = null
+    ) {
+        if ( apply_filters( 'wf_sn_cf_skip_bad_query_check', false ) ) {
+            return false;
+        }
+        $post_helper = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-post-inspector.php';
+        if ( !class_exists( '\\Secnin_Waf_Post_Inspector', false ) && is_readable( $post_helper ) ) {
+            require_once $post_helper;
+        }
+        if ( !class_exists( '\\Secnin_Waf_Post_Inspector', false ) ) {
+            return false;
+        }
+        $mode = self::get_post_inspection_mode();
+        if ( 'off' === $mode ) {
+            return false;
+        }
+        if ( '' === \Secnin_Waf_Post_Inspector::get_inspectable_method( $_SERVER ) ) {
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Method check only.
+            return false;
+        }
+        // Skip WooCommerce and SureCart payment surfaces.
+        $helper_file = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-woo-payment-surface.php';
+        if ( !class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) && is_readable( $helper_file ) ) {
+            require_once $helper_file;
+        }
+        if ( class_exists( '\\Secnin_Waf_Woo_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Woo_Payment_Surface', 'context_from_server' ) && method_exists( '\\Secnin_Waf_Woo_Payment_Surface', 'is_payment_request' ) ) {
+            $payment_ctx = \Secnin_Waf_Woo_Payment_Surface::context_from_server( 
+                $_SERVER,
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Detection only.
+                class_exists( 'WooCommerce' )
+             );
+            if ( \Secnin_Waf_Woo_Payment_Surface::is_payment_request( $payment_ctx ) ) {
+                return false;
+            }
+        }
+        $sc_helper = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-surecart-payment-surface.php';
+        if ( !class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && is_readable( $sc_helper ) ) {
+            require_once $sc_helper;
+        }
+        if ( class_exists( '\\Secnin_Waf_Surecart_Payment_Surface', false ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'context_from_server' ) && method_exists( '\\Secnin_Waf_Surecart_Payment_Surface', 'is_payment_request' ) ) {
+            $sc_ctx = \Secnin_Waf_Surecart_Payment_Surface::context_from_server( 
+                $_SERVER,
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Detection only.
+                defined( 'SURECART_PLUGIN_FILE' )
+             );
+            if ( \Secnin_Waf_Surecart_Payment_Surface::is_payment_request( $sc_ctx ) ) {
+                return false;
+            }
+        }
+        $rules_8g = (include WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/rules-8g.php');
+        $rules = apply_filters( 'post_body_items', ( is_array( $rules_8g ) && isset( $rules_8g['post_body'] ) && is_array( $rules_8g['post_body'] ) ? $rules_8g['post_body'] : array() ) );
+        $post_data = ( null !== $post ? $post : wp_unslash( $_POST ) );
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Inspection only; values are never stored or echoed.
+        $files_data = ( null !== $files ? $files : $_FILES );
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Inspection only.
+        $match = \Secnin_Waf_Post_Inspector::inspect(
+            $_SERVER,
+            $post_data,
+            $files_data,
+            $rules,
+            $raw_body
+        );
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Inspection only.
+        if ( false === $match ) {
+            return false;
+        }
+        $surface = ( isset( $match['surface'] ) ? (string) $match['surface'] : 'post_body' );
+        $matched_rule = ( isset( $match['matched_rule'] ) ? (string) $match['matched_rule'] : 'post_body:unknown' );
+        $field = ( isset( $match['field'] ) ? (string) $match['field'] : 'unknown' );
+        if ( 'log' === $mode ) {
+            $ip = ( '' !== $current_user_ip ? (string) $current_user_ip : self::get_user_ip() );
+            wf_sn_el_modules::log_event(
+                'security_ninja',
+                'waf_post_would_block',
+                sprintf( 'Suspicious POST (would block): %1$s [field: %2$s]', $matched_rule, $field ),
+                array(
+                    'matched_rule' => $matched_rule,
+                    'surface'      => $surface,
+                    'field'        => $field,
+                    'ip'           => $ip,
+                    'request_uri'  => ( isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '' ),
+                ),
+                null,
+                $ip
+            );
+            return false;
+        }
+        $result = array(
+            $surface       => esc_html( $field ),
+            'field'        => esc_html( $field ),
+            'matched_rule' => esc_html( $matched_rule ),
+            'message'      => ( 'upload' === $surface ? 'A suspicious file upload was detected.' : 'A match was found in the POST body.' ),
+        );
+        return $result;
+    }
+
+    /**
      * Default blocked-hosts hostname patterns, after the blocked_hosts_items filter.
      *
      * Permanently strips removed rules (e.g. blocked_kanagawa) so a future 8G sync
@@ -1123,19 +1322,24 @@ class Wf_sn_cf {
         $time = 1 * DAY_IN_SECONDS,
         $register_block = false
     ) {
+        if ( is_null( self::$options ) ) {
+            self::$options = self::get_options();
+        }
         // Set the constant to prevent caching
         if ( !defined( 'DONOTCACHEPAGE' ) ) {
             define( 'DONOTCACHEPAGE', true );
         }
-        // Add headers to prevent caching on Cloudflare and other proxies
-        header( 'Cache-Control: no-cache, no-store, must-revalidate' );
-        header( 'Pragma: no-cache' );
-        header( 'Expires: 0' );
-        // Add Cloudflare specific header to prevent caching
-        header( 'Cache-Tag: dontcache' );
-        // Cloudflare specific header to control caching
-        header( 'CF-Cache-Status: DYNAMIC' );
-        // Forces dynamic content, not cacheable
+        if ( !headers_sent() ) {
+            // Add headers to prevent caching on Cloudflare and other proxies
+            header( 'Cache-Control: no-cache, no-store, must-revalidate' );
+            header( 'Pragma: no-cache' );
+            header( 'Expires: 0' );
+            // Add Cloudflare specific header to prevent caching
+            header( 'Cache-Tag: dontcache' );
+            // Cloudflare specific header to control caching
+            header( 'CF-Cache-Status: DYNAMIC' );
+            // Forces dynamic content, not cacheable
+        }
         // Checks if we need to redirect the killed request.
         $redirect_url = esc_url_raw( self::$options['redirect_url'] );
         if ( !empty( $redirect_url ) && wp_http_validate_url( $redirect_url ) ) {
@@ -1265,7 +1469,7 @@ class Wf_sn_cf {
             wf_sn_el_modules::log_event(
                 'security_ninja',
                 'cleared_visitor_log',
-                esc_html__( 'Manually cleared firewall visitor log.', 'security-ninja' ),
+                'Manually cleared firewall visitor log.',
                 ''
             );
         }
@@ -1778,16 +1982,158 @@ class Wf_sn_cf {
         return Wf_Sn_Cf_Cron::prune_banned();
     }
 
-    public static function failed_login( $username ) {
+    /**
+     * Reset per-request login and lost-password failure guards.
+     *
+     * Used by tests simulating multiple HTTP requests inside a single PHP process.
+     *
+     * @return void
+     */
+    public static function reset_request_failure_guards() {
+        self::$request_failed_login_ips = array();
+        self::$request_failed_lostpw_ips = array();
+    }
+
+    /**
+     * Build the transient key for an IP failure counter bucket.
+     *
+     * @param string $bucket Counter bucket ('login' or 'lostpw').
+     * @param string $ip     Visitor IP address.
+     * @return string
+     */
+    public static function get_failure_counter_transient_key( $bucket, $ip ) {
+        return 'secnin_bf_' . sanitize_key( (string) $bucket ) . '_' . md5( (string) $ip );
+    }
+
+    /**
+     * Record one failure timestamp for an IP and return the total within the sliding window.
+     *
+     * Stored independently of the Events Logger so brute-force banning works even when
+     * the Events Logger is disabled.
+     *
+     * @param string   $bucket         Counter bucket ('login' or 'lostpw').
+     * @param string   $ip             Visitor IP address.
+     * @param int      $window_minutes Sliding window length in minutes.
+     * @param int|null $now            Optional Unix timestamp (defaults to time()).
+     * @return int Number of recorded attempts in the active window including this one.
+     */
+    public static function record_ip_failure_attempt(
+        $bucket,
+        $ip,
+        $window_minutes,
+        $now = null
+    ) {
+        $window_seconds = max( 1, (int) $window_minutes ) * MINUTE_IN_SECONDS;
+        $now_ts = ( null === $now ? time() : (int) $now );
+        $cutoff = $now_ts - $window_seconds;
+        $key = self::get_failure_counter_transient_key( $bucket, $ip );
+        $raw = get_transient( $key );
+        $timestamps = array();
+        if ( is_array( $raw ) ) {
+            foreach ( $raw as $ts ) {
+                $ts_int = (int) $ts;
+                if ( $ts_int >= $cutoff ) {
+                    $timestamps[] = $ts_int;
+                }
+            }
+        }
+        $timestamps[] = $now_ts;
+        set_transient( $key, $timestamps, max( 60, $window_seconds ) );
+        return count( $timestamps );
+    }
+
+    /**
+     * Read the active sliding-window failure count for an IP without mutating it.
+     *
+     * @param string   $bucket         Counter bucket ('login' or 'lostpw').
+     * @param string   $ip             Visitor IP address.
+     * @param int      $window_minutes Sliding window length in minutes.
+     * @param int|null $now            Optional Unix timestamp (defaults to time()).
+     * @return int
+     */
+    public static function get_ip_failure_attempt_count(
+        $bucket,
+        $ip,
+        $window_minutes,
+        $now = null
+    ) {
+        $window_seconds = max( 1, (int) $window_minutes ) * MINUTE_IN_SECONDS;
+        $now_ts = ( null === $now ? time() : (int) $now );
+        $cutoff = $now_ts - $window_seconds;
+        $key = self::get_failure_counter_transient_key( $bucket, $ip );
+        $raw = get_transient( $key );
+        if ( !is_array( $raw ) ) {
+            return 0;
+        }
+        $count = 0;
+        foreach ( $raw as $ts ) {
+            if ( (int) $ts >= $cutoff ) {
+                ++$count;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * Clear the failure counter for an IP and bucket.
+     *
+     * @param string $bucket Counter bucket ('login' or 'lostpw').
+     * @param string $ip     Visitor IP address.
+     * @return void
+     */
+    public static function clear_ip_failure_attempts( $bucket, $ip ) {
+        delete_transient( self::get_failure_counter_transient_key( $bucket, $ip ) );
+    }
+
+    /**
+     * Handle WordPress Application Password authentication failures (REST API / Basic Auth).
+     *
+     * @param \WP_Error|mixed $error Authentication error object.
+     * @return void
+     */
+    public static function failed_application_password( $error = null ) {
+        // On XML-RPC without HTTP Basic Auth, wp_authenticate() runs wp_authenticate_application_password()
+        // and then fires wp_login_failed with the actual username. Defer to wp_login_failed so the
+        // real username is logged and the request is counted once.
+        if ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST && !isset( $_SERVER['PHP_AUTH_USER'] ) ) {
+            return;
+        }
+        $username = '';
+        if ( isset( $_SERVER['PHP_AUTH_USER'] ) && is_string( $_SERVER['PHP_AUTH_USER'] ) ) {
+            $username = sanitize_text_field( wp_unslash( $_SERVER['PHP_AUTH_USER'] ) );
+        }
+        self::failed_login( $username, $error );
+    }
+
+    /**
+     * Record and enforce limits on failed login attempts.
+     *
+     * @param string          $username Attempted username.
+     * @param \WP_Error|null  $error    Optional authentication error (WP 5.4+).
+     * @return void
+     */
+    public static function failed_login( $username, $error = null ) {
+        // Hook point for 2FA API password refusals: logged separately and not counted as brute force.
+        if ( $error instanceof \WP_Error && in_array( 'secnin_2fa_api_password_refused', $error->get_error_codes(), true ) ) {
+            return;
+        }
+        if ( is_null( self::$options ) ) {
+            self::$options = self::get_options();
+        }
         if ( !is_string( $username ) ) {
             $username = '';
         }
         $current_user_ip = self::get_user_ip();
+        // Count and log at most once per IP per HTTP request (guards multicall and dual hooks).
+        if ( isset( self::$request_failed_login_ips[$current_user_ip] ) ) {
+            return;
+        }
+        self::$request_failed_login_ips[$current_user_ip] = true;
         $ua_string = '';
         if ( isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
             $ua_string = sanitize_text_field( $_SERVER['HTTP_USER_AGENT'] );
         }
-        // Basic logging for all versions (free and premium)
+        // Single failed-login logging place for all versions (free and premium).
         $description = sprintf( 
             /* translators: 1: IP address, 2: Username */
             __( '%1$s failed login attempt. Username: %2$s.', 'security-ninja' ),
@@ -1818,6 +2164,9 @@ class Wf_sn_cf {
      * @return  void
      */
     public static function check_lost_password_attempt( $errors ) {
+        if ( is_null( self::$options ) ) {
+            self::$options = self::get_options();
+        }
         // Get the user login from the form
         $user_login = ( isset( $_POST['user_login'] ) ? sanitize_text_field( wp_unslash( $_POST['user_login'] ) ) : '' );
         if ( empty( $user_login ) ) {
@@ -1832,19 +2181,8 @@ class Wf_sn_cf {
         if ( !$user_data ) {
             // Get the current count before logging this attempt
             $current_user_ip = self::get_user_ip();
-            global $wpdb;
-            $events_table = self::validated_table( 'wf_sn_el' );
-            $previous_attempts = 0;
-            if ( '' !== $events_table ) {
-                $previous_attempts = (int) $wpdb->get_var( $wpdb->prepare(
-                    "SELECT COUNT(id) FROM `{$events_table}` WHERE ip = %s AND action = %s AND timestamp >= DATE_SUB(%s, INTERVAL %d MINUTE)",
-                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifier from validated_table().
-                    $current_user_ip,
-                    'wp_lost_password_failed',
-                    current_time( 'mysql' ),
-                    (int) self::$options['max_login_attempts_time']
-                ) );
-            }
+            $window_minutes = max( 1, intval( self::$options['max_login_attempts_time'] ) );
+            $previous_attempts = self::get_ip_failure_attempt_count( 'lostpw', $current_user_ip, $window_minutes );
             // Log the failed attempt (this will increment the count)
             self::failed_lost_password( $user_login );
             // Create structured data for the event with the correct count
@@ -1852,7 +2190,7 @@ class Wf_sn_cf {
                 'ip'                  => $current_user_ip,
                 'username_email'      => $user_login,
                 'previous_attempts'   => $previous_attempts + 1,
-                'time_window_minutes' => intval( self::$options['max_login_attempts_time'] ),
+                'time_window_minutes' => intval( $window_minutes ),
                 'max_attempts'        => intval( self::$options['max_login_attempts'] ),
                 'user_agent'          => ( isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( $_SERVER['HTTP_USER_AGENT'] ) : '' ),
             );
@@ -1883,30 +2221,27 @@ class Wf_sn_cf {
      * @return  void
      */
     public static function failed_lost_password( $user_login ) {
-        global $wpdb;
+        if ( is_null( self::$options ) ) {
+            self::$options = self::get_options();
+        }
+        $current_user_ip = self::get_user_ip();
+        // Count at most once per IP per HTTP request.
+        if ( isset( self::$request_failed_lostpw_ips[$current_user_ip] ) ) {
+            return;
+        }
+        self::$request_failed_lostpw_ips[$current_user_ip] = true;
         // To prevent double logging
         $logged = false;
         $my_banned_ips = self::get_banned_ips();
-        $current_user_ip = self::get_user_ip();
         $ua_string = '';
         if ( isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
             $ua_string = sanitize_text_field( $_SERVER['HTTP_USER_AGENT'] );
         }
-        // Count lost password attempts for this IP in the specified time window
-        // Uses the same settings as login protection
-        $events_table = self::validated_table( 'wf_sn_el' );
-        $lost_password_attempts = 0;
-        if ( '' !== $events_table ) {
-            $lost_password_attempts = (int) $wpdb->get_var( $wpdb->prepare(
-                "SELECT COUNT(id) FROM `{$events_table}` WHERE ip = %s AND action = %s AND timestamp >= DATE_SUB(%s, INTERVAL %d MINUTE)",
-                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- identifier from validated_table().
-                $current_user_ip,
-                'wp_lost_password_failed',
-                current_time( 'mysql' ),
-                (int) self::$options['max_login_attempts_time']
-            ) );
-        }
-        if ( $lost_password_attempts >= intval( self::$options['max_login_attempts'] ) && !isset( $my_banned_ips[$current_user_ip] ) ) {
+        // Count lost password attempts independently of Events Logger rows.
+        $window_minutes = max( 1, intval( self::$options['max_login_attempts_time'] ) );
+        $max_attempts = max( 1, intval( self::$options['max_login_attempts'] ) );
+        $lost_password_attempts = self::record_ip_failure_attempt( 'lostpw', $current_user_ip, $window_minutes );
+        if ( $lost_password_attempts >= $max_attempts && !isset( $my_banned_ips[$current_user_ip] ) ) {
             $my_banned_ips[$current_user_ip] = Secnin_Waf_Ban_Clock::expiry_from_minutes( self::$options['bruteforce_ban_time'] );
             self::update_banned_ips( $my_banned_ips );
             // Translators: 1: User IP address, 2: Number of lost password attempts, 3: Time in minutes
@@ -1914,25 +2249,20 @@ class Wf_sn_cf {
                 __( '%1$s blocked due to multiple lost password attempts. %2$d in %3$d min.', 'security-ninja' ),
                 esc_html( $current_user_ip ),
                 intval( $lost_password_attempts ),
-                intval( self::$options['max_login_attempts_time'] )
+                intval( $window_minutes )
             );
             // Logging to event module (if enabled)
             wf_sn_el_modules::log_event(
                 'security_ninja',
                 'firewall_ip_banned_lost_password',
-                $current_user_ip . ' blocked due to multiple lost password attempts. ' . $lost_password_attempts,
+                $block_details,
                 ''
             );
             wp_clear_auth_cookie();
-            update_option( WF_SN_CF_OPTIONS_KEY, self::$options, false );
             $logged = true;
             self::kill_request( $current_user_ip );
-        } else {
-            // Increase count of failed lost password attempts for IP
-            ++$lost_password_attempts;
         }
-        update_option( WF_SN_CF_OPTIONS_KEY, self::$options, false );
-        $ban_reason = self::is_banned_ip();
+        $ban_reason = self::is_banned_ip( $current_user_ip );
         if ( $ban_reason && !$logged ) {
             wf_sn_el_modules::log_event(
                 'security_ninja',
@@ -1943,7 +2273,7 @@ class Wf_sn_cf {
             $logged = true;
             // We have logged this event
             wp_clear_auth_cookie();
-            self::kill_request();
+            self::kill_request( $current_user_ip );
         }
         if ( !$logged ) {
             // Also log to event module with structured data
@@ -1951,8 +2281,8 @@ class Wf_sn_cf {
                 'ip'                  => $current_user_ip,
                 'username_email'      => sanitize_key( $user_login ),
                 'previous_attempts'   => $lost_password_attempts,
-                'time_window_minutes' => intval( self::$options['max_login_attempts_time'] ),
-                'max_attempts'        => intval( self::$options['max_login_attempts'] ),
+                'time_window_minutes' => intval( $window_minutes ),
+                'max_attempts'        => intval( $max_attempts ),
                 'user_agent'          => $ua_string,
             );
             $description = sprintf( 
@@ -2608,7 +2938,7 @@ class Wf_sn_cf {
             wf_sn_el_modules::log_event(
                 'security_ninja',
                 'unblocked_ip',
-                sprintf( __( 'IP %s automatically added to whitelist.', 'security-ninja' ), $ip ),
+                sprintf( 'IP %s automatically added to whitelist.', $ip ),
                 ''
             );
         }

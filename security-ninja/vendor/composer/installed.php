@@ -3,7 +3,7 @@
         'name' => 'secninja/security-ninja-premium',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '4b3651794c319311eb662c100deccf7e44385621',
+        'reference' => '07b305888a1d4addeb077e015351665f007e0149',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -157,7 +157,7 @@
         'secninja/security-ninja-premium' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '4b3651794c319311eb662c100deccf7e44385621',
+            'reference' => '07b305888a1d4addeb077e015351665f007e0149',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

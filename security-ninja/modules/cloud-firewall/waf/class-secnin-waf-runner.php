@@ -95,7 +95,7 @@ class Secnin_Waf_Runner {
 				return;
 			}
 
-			$engine   = new Secnin_Waf_Decision_Engine( $this->config, $_SERVER, $_REQUEST, $_COOKIE, array() );
+			$engine   = new Secnin_Waf_Decision_Engine( $this->config, $_SERVER, $_REQUEST, $_COOKIE, array(), $_POST, $_FILES, null );
 			$decision = $engine->decide();
 			if ( ! is_object( $decision ) ) {
 				return;
@@ -116,6 +116,9 @@ class Secnin_Waf_Runner {
 			if ( Secnin_Waf_Decision::BLOCK === $decision->action ) {
 				$event_rule = $decision->matched_rule ? $decision->matched_rule : $decision->rule;
 				$this->block( $decision->ip, $decision->reason, $event_rule ? $event_rule : 'block', (string) $decision->ban_type );
+			} elseif ( Secnin_Waf_Decision::ALLOW_OBSERVED === $decision->action ) {
+				$event_rule = $decision->matched_rule ? $decision->matched_rule : $decision->rule;
+				$this->queue_block_event( $decision->ip, $decision->reason, $event_rule ? $event_rule : 'post_body', (string) $decision->ban_type, true );
 			}
 		} catch ( Exception $e ) {
 			return;
@@ -710,7 +713,7 @@ class Secnin_Waf_Runner {
 	 * @param string $ban_type 8G surface, or empty.
 	 * @return void
 	 */
-	private function queue_block_event( $ip, $reason, $rule, $ban_type = '' ) {
+	private function queue_block_event( $ip, $reason, $rule, $ban_type = '', $would_block = false ) {
 		// Runtime lives in .../security-ninja-waf/runtime/; queue is sibling .../queue/.
 		$dir = dirname( dirname( __FILE__ ) ) . '/queue';
 		if ( ! is_dir( $dir ) ) {
@@ -735,6 +738,7 @@ class Secnin_Waf_Runner {
 			'user_agent'  => isset( $_SERVER['HTTP_USER_AGENT'] ) ? self::clip_utf8( (string) $_SERVER['HTTP_USER_AGENT'], 255 ) : '',
 			'source'      => 'early',
 			'ban_type'    => (string) $ban_type,
+			'would_block' => $would_block ? 1 : 0,
 		);
 		$file = $dir . '/evt-' . $event_id . '.json';
 		$body = json_encode( $event );

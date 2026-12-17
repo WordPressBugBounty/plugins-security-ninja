@@ -139,7 +139,7 @@ class wf_sn_el_modules extends wf_sn_el {
             return 0;
         }
         if ( empty( $description ) ) {
-            $description = esc_html__( 'No details available.', 'security-ninja' );
+            $description = 'No details available.';
         }
         global $wpdb;
         // If this is a REST request, do not attempt to determine user_id
@@ -222,11 +222,7 @@ class wf_sn_el_modules extends wf_sn_el {
         }
         switch ( $action_name ) {
             case 'wp_login_failed':
-                $desc = sprintf( 
-                    /* translators: %s: username that failed to login */
-                    esc_html__( 'Failed login attempt with username %s', 'security-ninja' ),
-                    esc_html( $params[1] )
-                 );
+                $desc = sprintf( 'Failed login attempt with username %s', esc_html( $params[1] ) );
                 break;
             // Successful login
             case 'set_logged_in_cookie':
@@ -235,11 +231,7 @@ class wf_sn_el_modules extends wf_sn_el {
                 if ( !$user || !$user->exists() ) {
                     return;
                 }
-                $desc = sprintf( 
-                    /* translators: %s: user's display name */
-                    esc_html__( '%s logged in.', 'security-ninja' ),
-                    esc_html( $user->display_name )
-                 );
+                $desc = sprintf( '%s logged in.', esc_html( $user->display_name ) );
                 $user_id = $user->ID;
                 $allowed_keys = array('ip', 'user_agent');
                 $raw_data = array_intersect_key( $raw_data, array_flip( $allowed_keys ) );
@@ -249,42 +241,22 @@ class wf_sn_el_modules extends wf_sn_el {
                 if ( empty( $user ) || !$user->exists() ) {
                     return;
                 }
-                $desc = sprintf( 
-                    /* translators: %s: user's display name */
-                    esc_html__( '%s logged out.', 'security-ninja' ),
-                    esc_html( $user->display_name )
-                 );
+                $desc = sprintf( '%s logged out.', esc_html( $user->display_name ) );
                 break;
             case 'user_register':
                 $user = get_user_by( 'id', $params[1] );
-                $desc = sprintf( 
-                    /* translators: %s: user's display name */
-                    esc_html__( 'New user registered - %s.', 'security-ninja' ),
-                    esc_html( $user->display_name )
-                 );
+                $desc = sprintf( 'New user registered - %s.', esc_html( $user->display_name ) );
                 break;
             case 'profile_update':
                 $user = get_user_by( 'id', $params[1] );
-                $desc = sprintf( 
-                    /* translators: %s: user's display name */
-                    esc_html__( '%s\'s profile was updated.', 'security-ninja' ),
-                    esc_html( $user->display_name )
-                 );
+                $desc = sprintf( '%s\'s profile was updated.', esc_html( $user->display_name ) );
                 break;
             case 'retrieve_password':
-                $desc = sprintf( 
-                    /* translators: %s: user's login name */
-                    esc_html__( '%s\'s password was requested to be reset.', 'security-ninja' ),
-                    esc_html( $params[1] )
-                 );
+                $desc = sprintf( '%s\'s password was requested to be reset.', esc_html( $params[1] ) );
                 $user = get_user_by( 'login', $params[1] );
                 break;
             case 'password_reset':
-                $desc = sprintf( 
-                    /* translators: %s: user's login name */
-                    esc_html__( '%s\'s password was reset.', 'security-ninja' ),
-                    esc_html( $params[1]->data->user_login )
-                 );
+                $desc = sprintf( '%s\'s password was reset.', esc_html( $params[1]->data->user_login ) );
                 $user = get_user_by( 'login', $params[1]->data->user_login );
                 break;
             case 'delete_user':
@@ -294,11 +266,7 @@ class wf_sn_el_modules extends wf_sn_el {
                 if ( !self::$deleted_user ) {
                     return;
                 }
-                $desc = sprintf( 
-                    /* translators: %s: user's display name */
-                    esc_html__( '%s\'s account was deleted.', 'security-ninja' ),
-                    esc_html( self::$deleted_user->display_name )
-                 );
+                $desc = sprintf( '%s\'s account was deleted.', esc_html( self::$deleted_user->display_name ) );
                 self::$deleted_user = null;
                 break;
             case 'set_user_role':
@@ -307,8 +275,7 @@ class wf_sn_el_modules extends wf_sn_el {
                 }
                 $user = get_user_by( 'id', $params[1] );
                 $desc = sprintf(
-                    /* translators: 1: user's display name, 2: old role, 3: new role */
-                    esc_html__( '%1$s\'s role was changed from %2$s to %3$s.', 'security-ninja' ),
+                    '%1$s\'s role was changed from %2$s to %3$s.',
                     esc_html( $user->display_name ),
                     esc_html( $params[3][0] ),
                     esc_html( $params[2] )
@@ -318,40 +285,18 @@ class wf_sn_el_modules extends wf_sn_el {
                 $user_id = ( isset( $params[1] ) ? (int) $params[1] : 0 );
                 $role = ( isset( $params[2] ) ? $params[2] : '' );
                 $user = ( $user_id ? get_user_by( 'id', $user_id ) : false );
-                $user_name = ( $user && $user->display_name ? $user->display_name : sprintf( 
-                    /* translators: %d: user ID */
-                    esc_html__( 'User #%d', 'security-ninja' ),
-                    $user_id
-                 ) );
-                $desc = sprintf( 
-                    /* translators: %1$s: role name, %2$s: user display name */
-                    esc_html__( 'Role %1$s added to %2$s.', 'security-ninja' ),
-                    esc_html( $role ),
-                    esc_html( $user_name )
-                 );
+                $user_name = ( $user && $user->display_name ? $user->display_name : sprintf( 'User #%d', $user_id ) );
+                $desc = sprintf( 'Role %1$s added to %2$s.', esc_html( $role ), esc_html( $user_name ) );
                 break;
             case 'remove_user_role':
                 $user_id = ( isset( $params[1] ) ? (int) $params[1] : 0 );
                 $role = ( isset( $params[2] ) ? $params[2] : '' );
                 $user = ( $user_id ? get_user_by( 'id', $user_id ) : false );
-                $user_name = ( $user && $user->display_name ? $user->display_name : sprintf( 
-                    /* translators: %d: user ID */
-                    esc_html__( 'User #%d', 'security-ninja' ),
-                    $user_id
-                 ) );
-                $desc = sprintf( 
-                    /* translators: %1$s: role name, %2$s: user display name */
-                    esc_html__( 'Role %1$s removed from %2$s.', 'security-ninja' ),
-                    esc_html( $role ),
-                    esc_html( $user_name )
-                 );
+                $user_name = ( $user && $user->display_name ? $user->display_name : sprintf( 'User #%d', $user_id ) );
+                $desc = sprintf( 'Role %1$s removed from %2$s.', esc_html( $role ), esc_html( $user_name ) );
                 break;
             default:
-                $desc = sprintf( 
-                    /* translators: %s: action name */
-                    esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ),
-                    esc_html( $action_name )
-                 );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
                 break;
         }
         self::log_event(
@@ -379,35 +324,19 @@ class wf_sn_el_modules extends wf_sn_el {
         $raw_data = null;
         switch ( $action_name ) {
             case 'wp_create_nav_menu':
-                $desc = sprintf( 
-                    /* translators: %s: menu name */
-                    esc_html__( 'Menu %s created.', 'security-ninja' ),
-                    esc_html( $params[2]['menu-name'] )
-                 );
+                $desc = sprintf( 'Menu %s created.', esc_html( $params[2]['menu-name'] ) );
                 break;
             case 'wp_update_nav_menu':
                 if ( !isset( $params[2] ) ) {
                     return;
                 }
-                $desc = sprintf( 
-                    /* translators: %s: menu name */
-                    esc_html__( 'Menu %s updated.', 'security-ninja' ),
-                    esc_html( $params[2]['menu-name'] )
-                 );
+                $desc = sprintf( 'Menu %s updated.', esc_html( $params[2]['menu-name'] ) );
                 break;
             case 'delete_nav_menu':
-                $desc = sprintf( 
-                    /* translators: %s: menu name */
-                    esc_html__( 'Menu %s deleted.', 'security-ninja' ),
-                    esc_html( $params[3]->name )
-                 );
+                $desc = sprintf( 'Menu %s deleted.', esc_html( $params[3]->name ) );
                 break;
             default:
-                $desc = sprintf( 
-                    /* translators: %s: action name */
-                    esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ),
-                    esc_html( $action_name )
-                 );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'menus',
@@ -440,12 +369,7 @@ class wf_sn_el_modules extends wf_sn_el {
                     if ( empty( $plugin['Name'] ) ) {
                         return;
                     }
-                    $desc = sprintf( 
-                        /* translators: 1: file path, 2: plugin name */
-                        esc_html__( 'File %1$s in plugin %2$s edited.', 'security-ninja' ),
-                        esc_html( $query['file'] ),
-                        esc_html( $plugin['Name'] )
-                     );
+                    $desc = sprintf( 'File %1$s in plugin %2$s edited.', esc_html( $query['file'] ), esc_html( $plugin['Name'] ) );
                 } elseif ( strpos( $params[1], 'theme-editor.php?' ) !== false ) {
                     list( $url, $query ) = explode( '?', $params[1] );
                     $query = wp_parse_args( $query );
@@ -453,22 +377,13 @@ class wf_sn_el_modules extends wf_sn_el {
                     if ( !$theme->exists() || $theme->errors() && 'theme_no_stylesheet' === $theme->errors()->get_error_code() ) {
                         return;
                     }
-                    $desc = sprintf( 
-                        /* translators: 1: file path, 2: theme name */
-                        esc_html__( 'File %1$s in theme %2$s edited.', 'security-ninja' ),
-                        esc_html( $query['file'] ),
-                        esc_html( $theme->get( 'Name' ) )
-                     );
+                    $desc = sprintf( 'File %1$s in theme %2$s edited.', esc_html( $query['file'] ), esc_html( $theme->get( 'Name' ) ) );
                 } else {
                     return;
                 }
                 break;
             default:
-                $desc = sprintf( 
-                    /* translators: %s: action name */
-                    esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ),
-                    esc_html( $action_name )
-                 );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'file_editor',
@@ -497,41 +412,22 @@ class wf_sn_el_modules extends wf_sn_el {
             case 'created_term':
                 $term = get_term( $params[1], sanitize_text_field( $params[3] ) );
                 if ( $term && !is_wp_error( $term ) ) {
-                    $desc = sprintf( 
-                        /* translators: 1: term name, 2: taxonomy label */
-                        esc_html__( '%1$s in %2$s created.', 'security-ninja' ),
-                        esc_html( $term->name ),
-                        esc_html( $wp_taxonomies[$params[3]]->labels->name )
-                     );
+                    $desc = sprintf( '%1$s in %2$s created.', esc_html( $term->name ), esc_html( $wp_taxonomies[$params[3]]->labels->name ) );
                 }
                 break;
             case 'delete_term':
                 if ( $params[4] && !is_wp_error( $params[4] ) ) {
-                    $desc = sprintf( 
-                        /* translators: 1: term name, 2: taxonomy label */
-                        esc_html__( '%1$s in %2$s deleted.', 'security-ninja' ),
-                        esc_html( $params[4]->name ),
-                        esc_html( $wp_taxonomies[$params[3]]->labels->name )
-                     );
+                    $desc = sprintf( '%1$s in %2$s deleted.', esc_html( $params[4]->name ), esc_html( $wp_taxonomies[$params[3]]->labels->name ) );
                 }
                 break;
             case 'edited_term':
                 $term = get_term( $params[1], sanitize_text_field( $params[3] ) );
                 if ( $term && !is_wp_error( $term ) ) {
-                    $desc = sprintf( 
-                        /* translators: 1: term name, 2: taxonomy label */
-                        esc_html__( '%1$s in %2$s updated.', 'security-ninja' ),
-                        esc_html( $term->name ),
-                        esc_html( $wp_taxonomies[$params[3]]->labels->name )
-                     );
+                    $desc = sprintf( '%1$s in %2$s updated.', esc_html( $term->name ), esc_html( $wp_taxonomies[$params[3]]->labels->name ) );
                 }
                 break;
             default:
-                $desc = sprintf( 
-                    /* translators: %s: action name */
-                    esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ),
-                    esc_html( $action_name )
-                 );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'taxonomies',
@@ -559,49 +455,29 @@ class wf_sn_el_modules extends wf_sn_el {
             case 'add_attachment':
                 $media = get_post( $params[1] );
                 if ( $media && !is_wp_error( $media ) ) {
-                    $desc = sprintf( 
-                        /* translators: %s: media attachment title */
-                        esc_html__( 'Added media %s.', 'security-ninja' ),
-                        esc_html( $media->post_title )
-                     );
+                    $desc = sprintf( 'Added media %s.', esc_html( $media->post_title ) );
                 }
                 break;
             case 'edit_attachment':
                 $media = get_post( $params[1] );
                 if ( $media && !is_wp_error( $media ) ) {
-                    $desc = sprintf( 
-                        /* translators: %s: media attachment title */
-                        esc_html__( 'Updated media %s.', 'security-ninja' ),
-                        esc_html( $media->post_title )
-                     );
+                    $desc = sprintf( 'Updated media %s.', esc_html( $media->post_title ) );
                 }
                 break;
             case 'delete_attachment':
                 $media = get_post( $params[1] );
                 if ( $media && !is_wp_error( $media ) ) {
-                    $desc = sprintf( 
-                        /* translators: %s: media attachment title */
-                        esc_html__( 'Deleted media %s.', 'security-ninja' ),
-                        esc_html( $media->post_title )
-                     );
+                    $desc = sprintf( 'Deleted media %s.', esc_html( $media->post_title ) );
                 }
                 break;
             case 'wp_save_image_editor_file':
                 $media = get_post( $params[5] );
                 if ( $media && !is_wp_error( $media ) ) {
-                    $desc = sprintf( 
-                        /* translators: %s: image attachment title */
-                        esc_html__( 'Edited image %s.', 'security-ninja' ),
-                        esc_html( $media->post_title )
-                     );
+                    $desc = sprintf( 'Edited image %s.', esc_html( $media->post_title ) );
                 }
                 break;
             default:
-                $desc = sprintf( 
-                    /* translators: %s: action name */
-                    esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ),
-                    esc_html( $action_name )
-                 );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'media',
@@ -641,13 +517,11 @@ class wf_sn_el_modules extends wf_sn_el {
                 }
                 $post_type = get_post_type_object( $post->post_type );
                 $type = strtolower( $post_type->labels->singular_name );
-                $title = ( empty( $post->post_title ) ? __( 'No title', 'security-ninja' ) : $post->post_title );
-                /* translators: 1: post title, 2: post type singular name */
-                $desc = sprintf( esc_html__( '"%1$s" %2$s published.', 'security-ninja' ), esc_html( $title ), esc_html( $type ) );
+                $title = ( empty( $post->post_title ) ? 'No title' : $post->post_title );
+                $desc = sprintf( '"%1$s" %2$s published.', esc_html( $title ), esc_html( $type ) );
                 break;
             case 'trash_post':
-                /* translators: %s: post title */
-                $desc = sprintf( esc_html__( 'Trashed "%s".', 'security-ninja' ), esc_html( $params[2]->post_title ) );
+                $desc = sprintf( 'Trashed "%s".', esc_html( $params[2]->post_title ) );
                 break;
             case 'untrash_post':
                 $post = get_post( $params[0] );
@@ -659,9 +533,8 @@ class wf_sn_el_modules extends wf_sn_el {
                 }
                 $post_type = get_post_type_object( $post->post_type );
                 $type = strtolower( $post_type->labels->singular_name );
-                $title = ( empty( $post->post_title ) ? __( 'No title', 'security-ninja' ) : $post->post_title );
-                /* translators: 1: post title, 2: post type singular name */
-                $desc = sprintf( esc_html__( '"%1$s" %2$s restored from trash.', 'security-ninja' ), esc_html( $title ), esc_html( $type ) );
+                $title = ( empty( $post->post_title ) ? 'No title' : $post->post_title );
+                $desc = sprintf( '"%1$s" %2$s restored from trash.', esc_html( $title ), esc_html( $type ) );
                 break;
             case 'deleted_post':
                 $post = get_post( $params[1] );
@@ -674,12 +547,10 @@ class wf_sn_el_modules extends wf_sn_el {
                 if ( in_array( $type, array('nav_menu_item', 'attachment', 'revision'), true ) ) {
                     return;
                 }
-                /* translators: 1: post title, 2: post type singular name */
-                $desc = sprintf( esc_html__( '%1$s %2$s deleted from trash.', 'security-ninja' ), esc_html( $post->post_title ), esc_html( $type ) );
+                $desc = sprintf( '%1$s %2$s deleted from trash.', esc_html( $post->post_title ), esc_html( $type ) );
                 break;
             default:
-                /* translators: %s: action or filter name */
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         if ( $desc ) {
             self::log_event(
@@ -703,19 +574,18 @@ class wf_sn_el_modules extends wf_sn_el {
                 $delete_widget = ( isset( $_POST['delete_widget'] ) ? sanitize_text_field( wp_unslash( $_POST['delete_widget'] ) ) : '' );
                 if ( $delete_widget ) {
                     $sidebar_key = ( isset( $_POST['sidebar'] ) ? sanitize_text_field( wp_unslash( $_POST['sidebar'] ) ) : '' );
-                    $name = ( isset( $wp_registered_sidebars[$sidebar_key]['name'] ) ? $wp_registered_sidebars[$sidebar_key]['name'] : __( 'Unnamed', 'security-ninja' ) );
+                    $name = ( isset( $wp_registered_sidebars[$sidebar_key]['name'] ) ? $wp_registered_sidebars[$sidebar_key]['name'] : 'Unnamed' );
                     $ids = array_combine( wp_list_pluck( $wp_widget_factory->widgets, 'id_base' ), array_keys( $wp_widget_factory->widgets ) );
                     $widget_id = ( isset( $_POST['the-widget-id'] ) ? sanitize_text_field( wp_unslash( $_POST['the-widget-id'] ) ) : '' );
                     $id_base = ( preg_match( '#(.*)-(\\d+)$#', $widget_id, $matches ) ? $matches[1] : null );
-                    $widget = ( null !== $id_base && isset( $ids[$id_base] ) && isset( $wp_widget_factory->widgets[$ids[$id_base]]->name ) ? $wp_widget_factory->widgets[$ids[$id_base]]->name : __( 'Unknown widget', 'security-ninja' ) );
-                    /* translators: 1: widget name, 2: sidebar name */
-                    $desc = sprintf( esc_html__( '%1$s widget was removed from %2$s sidebar.', 'security-ninja' ), esc_html( $widget ), esc_html( $name ) );
+                    $widget = ( null !== $id_base && isset( $ids[$id_base] ) && isset( $wp_widget_factory->widgets[$ids[$id_base]]->name ) ? $wp_widget_factory->widgets[$ids[$id_base]]->name : 'Unknown widget' );
+                    $desc = sprintf( '%1$s widget was removed from %2$s sidebar.', esc_html( $widget ), esc_html( $name ) );
                 } else {
                     return;
                 }
                 break;
             default:
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'widgets',
@@ -736,10 +606,9 @@ class wf_sn_el_modules extends wf_sn_el {
                     $plugin = get_plugin_data( WP_PLUGIN_DIR . '/' . $plugin_path, false, false );
                     $label = ( !empty( $plugin['Name'] ) ? $plugin['Name'] : $plugin_path );
                 } else {
-                    $label = ( '' !== $plugin_path ? $plugin_path : esc_html__( 'Unknown plugin', 'security-ninja' ) );
+                    $label = ( '' !== $plugin_path ? $plugin_path : 'Unknown plugin' );
                 }
-                /* translators: %s: plugin name or path */
-                $desc = sprintf( esc_html__( 'Plugin %s activated.', 'security-ninja' ), esc_html( $label ) );
+                $desc = sprintf( 'Plugin %s activated.', esc_html( $label ) );
                 break;
             case 'deactivate_plugin':
             case 'deactivated_plugin':
@@ -748,18 +617,15 @@ class wf_sn_el_modules extends wf_sn_el {
                     $plugin = get_plugin_data( WP_PLUGIN_DIR . '/' . $plugin_path, false, false );
                     $label = ( !empty( $plugin['Name'] ) ? $plugin['Name'] : $plugin_path );
                 } else {
-                    $label = ( '' !== $plugin_path ? $plugin_path : esc_html__( 'Unknown plugin', 'security-ninja' ) );
+                    $label = ( '' !== $plugin_path ? $plugin_path : 'Unknown plugin' );
                 }
-                /* translators: %s: plugin name or path */
-                $desc = sprintf( esc_html__( 'Plugin %s deactivated.', 'security-ninja' ), esc_html( $label ) );
+                $desc = sprintf( 'Plugin %s deactivated.', esc_html( $label ) );
                 break;
             case 'switch_theme':
-                /* translators: %s: theme name */
-                $desc = sprintf( esc_html__( 'Theme %s activated.', 'security-ninja' ), esc_html( $params[1] ) );
+                $desc = sprintf( 'Theme %s activated.', esc_html( $params[1] ) );
                 break;
             case '_core_updated_successfully':
-                /* translators: %s: WordPress version */
-                $desc = sprintf( esc_html__( 'WordPress core updated to v%s.', 'security-ninja' ), esc_html( $params[1] ) );
+                $desc = sprintf( 'WordPress core updated to v%s.', esc_html( $params[1] ) );
                 $raw_data = array(
                     'type'    => 'wordpress',
                     'version' => esc_attr( $params[1] ),
@@ -773,13 +639,13 @@ class wf_sn_el_modules extends wf_sn_el {
                 }
                 if ( 'install' === $hook_action ) {
                     if ( 'plugin' === $hook_type ) {
-                        $desc = esc_html__( 'Plugin installed.', 'security-ninja' );
+                        $desc = 'Plugin installed.';
                         $raw_data = array(
                             'type'   => 'plugin',
                             'action' => 'install',
                         );
                     } else {
-                        $desc = esc_html__( 'Theme installed.', 'security-ninja' );
+                        $desc = 'Theme installed.';
                         $raw_data = array(
                             'type'   => 'theme',
                             'action' => 'install',
@@ -795,8 +661,7 @@ class wf_sn_el_modules extends wf_sn_el {
                         if ( !$theme->exists() || $theme->errors() && 'theme_no_stylesheet' === $theme->errors()->get_error_code() ) {
                             return;
                         }
-                        /* translators: %s: theme name */
-                        $desc[] = sprintf( esc_html__( 'Theme %s updated.', 'security-ninja' ), esc_html( $theme->get( 'Name' ) ) );
+                        $desc[] = sprintf( 'Theme %s updated.', esc_html( $theme->get( 'Name' ) ) );
                         $raw_data = array(
                             'type' => 'theme',
                             'name' => esc_html( $theme->get( 'Name' ) ),
@@ -809,7 +674,7 @@ class wf_sn_el_modules extends wf_sn_el {
                     if ( !$theme->exists() || $theme->errors() && 'theme_no_stylesheet' === $theme->errors()->get_error_code() ) {
                         return;
                     }
-                    $desc = sprintf( esc_html__( 'Theme %s updated.', 'security-ninja' ), esc_html( $theme->get( 'Name' ) ) );
+                    $desc = sprintf( 'Theme %s updated.', esc_html( $theme->get( 'Name' ) ) );
                     $raw_data = array(
                         'type' => 'theme',
                         'name' => esc_html( $theme->get( 'Name' ) ),
@@ -828,7 +693,7 @@ class wf_sn_el_modules extends wf_sn_el {
                             'type' => 'plugin',
                             'name' => esc_html( $plugin['Name'] ),
                         );
-                        $desc[] = sprintf( esc_html__( 'Plugin %s updated.', 'security-ninja' ), esc_html( $plugin['Name'] ) );
+                        $desc[] = sprintf( 'Plugin %s updated.', esc_html( $plugin['Name'] ) );
                     }
                 } elseif ( isset( $params[2]['plugin'] ) ) {
                     $plugin = get_plugin_data( WP_PLUGIN_DIR . '/' . $params[2]['plugin'] );
@@ -839,13 +704,13 @@ class wf_sn_el_modules extends wf_sn_el {
                         'type' => 'plugin',
                         'name' => esc_html( $plugin['Name'] ),
                     );
-                    $desc = sprintf( esc_html__( 'Plugin %s updated.', 'security-ninja' ), esc_html( $plugin['Name'] ) );
+                    $desc = sprintf( 'Plugin %s updated.', esc_html( $plugin['Name'] ) );
                 } else {
-                    $desc = esc_html__( 'Unknown plugin updated.', 'security-ninja' );
+                    $desc = 'Unknown plugin updated.';
                 }
                 break;
             default:
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'installer',
@@ -860,68 +725,68 @@ class wf_sn_el_modules extends wf_sn_el {
         $raw_data = null;
         switch ( $action_name ) {
             case 'comment_duplicate_trigger':
-                $post_title = ( ($post = get_post( $params[1]['comment_post_ID'] )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                $desc = sprintf( esc_html__( 'Duplicate comment by %1$s prevented on %2$s.', 'security-ninja' ), esc_html( $params[1]['comment_author_email'] ), esc_html( $post_title ) );
+                $post_title = ( ($post = get_post( $params[1]['comment_post_ID'] )) ? $post->post_title : 'Untitled' );
+                $desc = sprintf( 'Duplicate comment by %1$s prevented on %2$s.', esc_html( $params[1]['comment_author_email'] ), esc_html( $post_title ) );
                 break;
             case 'comment_flood_trigger':
-                $post_title = ( ($post = get_post( $params[1]['comment_post_ID'] )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
+                $post_title = ( ($post = get_post( $params[1]['comment_post_ID'] )) ? $post->post_title : 'Untitled' );
                 $email = ( isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '' );
-                $desc = sprintf( esc_html__( 'Comment flooding by %1$s prevented on %2$s.', 'security-ninja' ), esc_html( $email ), esc_html( $post_title ) );
+                $desc = sprintf( 'Comment flooding by %1$s prevented on %2$s.', esc_html( $email ), esc_html( $post_title ) );
                 break;
             case 'wp_insert_comment':
-                $post_title = ( ($post = get_post( $params[2]->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
+                $post_title = ( ($post = get_post( $params[2]->comment_post_ID )) ? $post->post_title : 'Untitled' );
                 if ( $params[2]->comment_parent ) {
-                    $desc = sprintf( esc_html__( 'New comment reply by %1$s created on %2$s.', 'security-ninja' ), esc_html( $params[2]->comment_author_email ), esc_html( $post_title ) );
+                    $desc = sprintf( 'New comment reply by %1$s created on %2$s.', esc_html( $params[2]->comment_author_email ), esc_html( $post_title ) );
                 } else {
-                    $desc = sprintf( esc_html__( 'New comment by %1$s created on %2$s.', 'security-ninja' ), esc_html( $params[2]->comment_author_email ), esc_html( $post_title ) );
+                    $desc = sprintf( 'New comment by %1$s created on %2$s.', esc_html( $params[2]->comment_author_email ), esc_html( $post_title ) );
                 }
                 break;
             case 'edit_comment':
                 if ( isset( $params[2]['comment_post_ID'] ) ) {
-                    $post_title = ( ($post = get_post( $params[2]['comment_post_ID'] )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                    $desc = sprintf( esc_html__( 'Comment by %1$s on %2$s edited.', 'security-ninja' ), esc_html( $params[2]['newcomment_author_email'] ), esc_html( $post_title ) );
+                    $post_title = ( ($post = get_post( $params[2]['comment_post_ID'] )) ? $post->post_title : 'Untitled' );
+                    $desc = sprintf( 'Comment by %1$s on %2$s edited.', esc_html( $params[2]['newcomment_author_email'] ), esc_html( $post_title ) );
                 }
                 break;
             case 'trash_comment':
                 $comment = get_comment( $params[1] );
-                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                $desc = sprintf( esc_html__( 'Comment by %1$s on %2$s trashed.', 'security-ninja' ), esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
+                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : 'Untitled' );
+                $desc = sprintf( 'Comment by %1$s on %2$s trashed.', esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
                 break;
             case 'untrash_comment':
                 $comment = get_comment( $params[1] );
-                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                $desc = sprintf( esc_html__( 'Comment by %1$s on %2$s restored.', 'security-ninja' ), esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
+                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : 'Untitled' );
+                $desc = sprintf( 'Comment by %1$s on %2$s restored.', esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
                 break;
             case 'delete_comment':
                 $comment = get_comment( $params[1] );
-                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                $desc = sprintf( esc_html__( 'Comment by %1$s on %2$s permanently deleted.', 'security-ninja' ), esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
+                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : 'Untitled' );
+                $desc = sprintf( 'Comment by %1$s on %2$s permanently deleted.', esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
                 break;
             case 'spam_comment':
                 $comment = get_comment( $params[1] );
-                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                $desc = sprintf( esc_html__( 'Comment by %1$s on %2$s marked as spam.', 'security-ninja' ), esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
+                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : 'Untitled' );
+                $desc = sprintf( 'Comment by %1$s on %2$s marked as spam.', esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
                 break;
             case 'unspam_comment':
                 $comment = get_comment( $params[1] );
-                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
-                $desc = sprintf( esc_html__( 'Comment by %1$s on %2$s unmarked as spam.', 'security-ninja' ), esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
+                $post_title = ( ($post = get_post( $comment->comment_post_ID )) ? $post->post_title : 'Untitled' );
+                $desc = sprintf( 'Comment by %1$s on %2$s unmarked as spam.', esc_html( $comment->comment_author_email ), esc_html( $post_title ) );
                 break;
             case 'transition_comment_status':
                 if ( $params[1] != 'approved' && $params[1] != 'unapproved' || $params[2] == 'trash' || $params[2] == 'spam' ) {
                     return;
                 }
                 $comment = get_comment( $params[3]->comment_ID );
-                $post_title = ( ($post = get_post( $params[3]->comment_post_ID )) ? $post->post_title : __( 'Untitled', 'security-ninja' ) );
+                $post_title = ( ($post = get_post( $params[3]->comment_post_ID )) ? $post->post_title : 'Untitled' );
                 $desc = sprintf(
-                    esc_html__( 'Comment by %1$s on %2$s %3$s.', 'security-ninja' ),
+                    'Comment by %1$s on %2$s %3$s.',
                     esc_html( $params[3]->comment_author_email ),
                     esc_html( $post_title ),
                     esc_html( $params[1] )
                 );
                 break;
             default:
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'comments',
@@ -937,18 +802,18 @@ class wf_sn_el_modules extends wf_sn_el {
         $log_action = $action_name;
         switch ( $action_name ) {
             case 'update_option_permalink_structure':
-                $desc = esc_html__( 'Permalink settings updated.', 'security-ninja' );
+                $desc = 'Permalink settings updated.';
                 break;
             case 'update_option_tag_base':
-                $desc = esc_html__( 'Tag base option updated.', 'security-ninja' );
+                $desc = 'Tag base option updated.';
                 break;
             case 'update_option_category_base':
-                $desc = esc_html__( 'Category base option updated.', 'security-ninja' );
+                $desc = 'Category base option updated.';
                 break;
             case 'update_site_option':
                 return;
             default:
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'settings',
@@ -981,12 +846,12 @@ class wf_sn_el_modules extends wf_sn_el {
         switch ( $action_name ) {
             case 'woocommerce_new_product_data':
                 if ( isset( $params['post_title'] ) ) {
-                    $desc = sprintf( esc_html__( 'WooCommerce - New product "%s".', 'security-ninja' ), esc_html( $params['post_title'] ) );
+                    $desc = sprintf( 'WooCommerce - New product "%s".', esc_html( $params['post_title'] ) );
                 }
                 break;
             case 'woocommerce_update_product':
                 if ( isset( $params['ID'] ) ) {
-                    $desc = sprintf( esc_html__( 'WooCommerce - Updated product #%d.', 'security-ninja' ), absint( $params['ID'] ) );
+                    $desc = sprintf( 'WooCommerce - Updated product #%d.', absint( $params['ID'] ) );
                 }
                 break;
             case 'woocommerce_new_customer':
@@ -995,40 +860,40 @@ class wf_sn_el_modules extends wf_sn_el {
                     $first_name = $customer->get_first_name();
                     $last_name = $customer->get_last_name();
                     $customer_name = $first_name . ' ' . $last_name;
-                    $desc = sprintf( esc_html__( 'WooCommerce - New customer %s.', 'security-ninja' ), esc_html( $customer_name ) );
+                    $desc = sprintf( 'WooCommerce - New customer %s.', esc_html( $customer_name ) );
                 }
                 break;
             case 'woocommerce_new_order':
                 if ( isset( $params['order_id'] ) ) {
                     $order = wc_get_order( $params['order_id'] );
                     if ( $order ) {
-                        $desc = sprintf( esc_html__( 'WooCommerce - New order #%d.', 'security-ninja' ), absint( $params['order_id'] ) );
+                        $desc = sprintf( 'WooCommerce - New order #%d.', absint( $params['order_id'] ) );
                     } else {
-                        $desc = esc_html__( 'WooCommerce - New order.', 'security-ninja' );
+                        $desc = 'WooCommerce - New order.';
                     }
                 }
                 break;
             case 'woocommerce_delete_coupon':
-                $desc = esc_html__( 'WooCommerce - Deleted coupon.', 'security-ninja' );
+                $desc = 'WooCommerce - Deleted coupon.';
                 break;
             case 'woocommerce_delete_customer':
-                $desc = esc_html__( 'WooCommerce - Deleted customer.', 'security-ninja' );
+                $desc = 'WooCommerce - Deleted customer.';
                 break;
             case 'woocommerce_delete_order':
-                $desc = esc_html__( 'WooCommerce - Deleted order.', 'security-ninja' );
+                $desc = 'WooCommerce - Deleted order.';
                 break;
             case 'woocommerce_order_status_changed':
                 if ( isset( $params['order_id'], $params['old_status'], $params['new_status'] ) ) {
                     $order = wc_get_order( $params['order_id'] );
                     if ( $order ) {
                         $desc = sprintf(
-                            esc_html__( 'WooCommerce - Order #%1$d status changed from %2$s to %3$s.', 'security-ninja' ),
+                            'WooCommerce - Order #%1$d status changed from %2$s to %3$s.',
                             absint( $params['order_id'] ),
                             esc_html( $params['old_status'] ),
                             esc_html( $params['new_status'] )
                         );
                     } else {
-                        $desc = sprintf( esc_html__( 'WooCommerce - Order status changed from %1$s to %2$s.', 'security-ninja' ), esc_html( $params['old_status'] ), esc_html( $params['new_status'] ) );
+                        $desc = sprintf( 'WooCommerce - Order status changed from %1$s to %2$s.', esc_html( $params['old_status'] ), esc_html( $params['new_status'] ) );
                     }
                 }
                 break;
@@ -1037,9 +902,9 @@ class wf_sn_el_modules extends wf_sn_el {
                     $order = wc_get_order( $params['order_id'] );
                     $refund = wc_get_order( $params['refund_id'] );
                     if ( $order && $refund ) {
-                        $desc = sprintf( esc_html__( 'WooCommerce - Order #%1$d refunded (Refund ID: %2$d).', 'security-ninja' ), absint( $params['order_id'] ), absint( $params['refund_id'] ) );
+                        $desc = sprintf( 'WooCommerce - Order #%1$d refunded (Refund ID: %2$d).', absint( $params['order_id'] ), absint( $params['refund_id'] ) );
                     } else {
-                        $desc = esc_html__( 'WooCommerce - Order refunded.', 'security-ninja' );
+                        $desc = 'WooCommerce - Order refunded.';
                     }
                 }
                 break;
@@ -1049,20 +914,19 @@ class wf_sn_el_modules extends wf_sn_el {
                     $duplicate_product = wc_get_product( $params['duplicate_id'] );
                     if ( $original_product && $duplicate_product ) {
                         $desc = sprintf(
-                            /* translators: %1$s: original product name, %2$d: original product ID, %3$s: duplicate product name, %4$d: duplicate product ID */
-                            esc_html__( 'WooCommerce - Duplicated product "%1$s" (ID: %2$d) to "%3$s" (ID: %4$d).', 'security-ninja' ),
+                            'WooCommerce - Duplicated product "%1$s" (ID: %2$d) to "%3$s" (ID: %4$d).',
                             esc_html( $original_product->get_name() ),
                             absint( $params['original_id'] ),
                             esc_html( $duplicate_product->get_name() ),
                             absint( $params['duplicate_id'] )
                         );
                     } else {
-                        $desc = esc_html__( 'WooCommerce - Duplicated product.', 'security-ninja' );
+                        $desc = 'WooCommerce - Duplicated product.';
                     }
                 }
                 break;
             default:
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'woocommerce',
@@ -1102,38 +966,38 @@ class wf_sn_el_modules extends wf_sn_el {
         }
         switch ( $action_name ) {
             case 'security_ninja_done_testing':
-                $desc = sprintf( esc_html__( 'Finished analyzing the site in %s seconds.', 'security-ninja' ), esc_html( round( $params[2], 1 ) ) );
+                $desc = sprintf( 'Finished analyzing the site in %s seconds.', esc_html( round( $params[2], 1 ) ) );
                 break;
             case 'security_ninja_core_scanner_done_scanning':
-                $desc = sprintf( esc_html__( 'Core Scanner finished scanning files in %s seconds.', 'security-ninja' ), esc_html( round( $params[2], 1 ) ) );
+                $desc = sprintf( 'Core Scanner finished scanning files in %s seconds.', esc_html( round( $params[2], 1 ) ) );
                 break;
             case 'security_ninja_scheduled_scanner_done_cron':
-                $desc = sprintf( esc_html__( 'Scheduled Scanner add-on finished a scheduled scan in %s seconds.', 'security-ninja' ), esc_html( round( $params[1], 1 ) ) );
+                $desc = sprintf( 'Scheduled Scanner add-on finished a scheduled scan in %s seconds.', esc_html( round( $params[1], 1 ) ) );
                 break;
             case 'security_ninja_malware_scanner_done_scanning':
-                $desc = sprintf( esc_html__( 'Malware Scanner add-on finished scanning and found %s suspicious files.', 'security-ninja' ), esc_html( $params[1] ) );
+                $desc = sprintf( 'Malware Scanner add-on finished scanning and found %s suspicious files.', esc_html( $params[1] ) );
                 break;
             case 'security_ninja_remote_access':
-                $desc = sprintf( esc_html__( 'Remote Access was %s.', 'security-ninja' ), esc_html( $params[1] ) );
+                $desc = sprintf( 'Remote Access was %s.', esc_html( $params[1] ) );
                 break;
             case 'vulnerabilities_manual_scan':
                 if ( isset( $params['details'] ) && is_array( $params['details'] ) ) {
                     $details = $params['details'];
                     $desc = sprintf(
-                        esc_html__( 'Manual vulnerability scan completed. Checked %1$s plugins, %2$s themes. Found %3$s vulnerabilities.', 'security-ninja' ),
+                        'Manual vulnerability scan completed. Checked %1$s plugins, %2$s themes. Found %3$s vulnerabilities.',
                         esc_html( $details['plugins_checked'] ?? '0' ),
                         esc_html( $details['themes_checked'] ?? '0' ),
                         esc_html( $details['found_vulnerabilities'] ?? '0' )
                     );
                 } else {
-                    $desc = esc_html__( 'Manual vulnerability scan completed.', 'security-ninja' );
+                    $desc = 'Manual vulnerability scan completed.';
                 }
                 break;
             case 'connected_ai_enabled':
-                $desc = esc_html__( 'Connected AI tools enabled. MCP clients can read security findings.', 'security-ninja' );
+                $desc = 'Connected AI tools enabled. MCP clients can read security findings.';
                 break;
             case 'connected_ai_disabled':
-                $desc = esc_html__( 'Connected AI tools disabled. MCP clients can no longer read security findings.', 'security-ninja' );
+                $desc = 'Connected AI tools disabled. MCP clients can no longer read security findings.';
                 break;
             case 'connected_ai_execute':
                 $ability = '';
@@ -1150,24 +1014,15 @@ class wf_sn_el_modules extends wf_sn_el {
                     }
                 }
                 if ( $client && $ability ) {
-                    $desc = sprintf( 
-                        /* translators: 1: MCP client name, 2: ability name */
-                        esc_html__( '%1$s read %2$s.', 'security-ninja' ),
-                        esc_html( $client ),
-                        esc_html( $ability )
-                     );
+                    $desc = sprintf( '%1$s read %2$s.', esc_html( $client ), esc_html( $ability ) );
                 } elseif ( $ability ) {
-                    $desc = sprintf( 
-                        /* translators: %s: ability name, e.g. security-ninja/get-failed-tests */
-                        esc_html__( 'AI client read %s.', 'security-ninja' ),
-                        esc_html( $ability )
-                     );
+                    $desc = sprintf( 'AI client read %s.', esc_html( $ability ) );
                 } else {
-                    $desc = esc_html__( 'AI client read security findings.', 'security-ninja' );
+                    $desc = 'AI client read security findings.';
                 }
                 break;
             default:
-                $desc = sprintf( esc_html__( 'Unknown action or filter - %s.', 'security-ninja' ), esc_html( $action_name ) );
+                $desc = sprintf( 'Unknown action or filter - %s.', esc_html( $action_name ) );
         }
         self::log_event(
             'security_ninja',

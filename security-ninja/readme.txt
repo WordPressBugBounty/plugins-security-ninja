@@ -5,8 +5,8 @@ Tags: security, firewall, waf, vulnerability scanner, scanner
 License: GPLv3
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 Requires at least: 4.7
-Tested up to: 7.1.5
-Stable tag: 5.312
+Tested up to: 7.2
+Stable tag: 5.313
 Requires PHP: 7.4
 
 WordPress security plugin with a free firewall, vulnerability scanner, 50+ tests and core checks. Pro adds malware scanning, 2FA and a cloud firewall.
@@ -310,8 +310,17 @@ While we strive for universal compatibility, if you face any issues, our support
 
 Recent releases are below. The full history is on <a href="https://wpsecurityninja.com/changelog/?utm_source=wordpressorg&utm_medium=content&utm_campaign=readme&utm_content=changelog">wpsecurityninja.com/changelog/</a>.
 
+= 5.313 =
+* 2026-12-10
+* Fixed a logic issue in login attempt logging and blocking.
+* Failed REST API logins with application passwords now count toward the login limit.
+* Security: accounts that use two-factor authentication can no longer sign in to XML-RPC or the REST API with the account password alone. Use an Application Password for apps and remote publishing.
+* Security: the firewall now also checks form submissions, JSON requests and file uploads from visitors, not only the URL.
+* Improved: the malware scanner detects more web shells, PHP files in the uploads folder and PHP code hidden in icon and image files.
+* IMPROVED: Translations - Cleaned up Danish, German, Spanish, and the other bundled languages. A lot of stiff machine-translated wording is gone. Thank you René.
+
 = 5.312 =
-* 2026-11-30
+* 2026-12-05
 * FIX: Auto Fixer - "Change admin username" now checks the new name (allowed characters, not taken, not reserved), clears the user cache, and keeps you logged in. It shows the exact username to use next time, and leaves the database untouched if the name is rejected. Thank you Jan.
 * Scheduled malware scans are now recorded in the Events Logger.
 * Upgrading with Early Firewall enabled now keeps the site working, and Verify still shows On.

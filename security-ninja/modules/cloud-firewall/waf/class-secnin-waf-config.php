@@ -151,11 +151,24 @@ class Secnin_Waf_Config {
 		}
 		$skip_query = (bool) apply_filters( 'wf_sn_cf_skip_bad_query_check', false );
 		$query_rules = array(
-			'request_uri'  => apply_filters( 'request_uri_items', isset( $rules_8g['request_uri'] ) && is_array( $rules_8g['request_uri'] ) ? $rules_8g['request_uri'] : array() ),
-			'query_string' => apply_filters( 'query_string_items', isset( $rules_8g['query_string'] ) && is_array( $rules_8g['query_string'] ) ? $rules_8g['query_string'] : array() ),
-			'user_agent'   => apply_filters( 'user_agent_items', isset( $rules_8g['user_agent'] ) && is_array( $rules_8g['user_agent'] ) ? $rules_8g['user_agent'] : array() ),
-			'referrer'     => apply_filters( 'referrer_items', isset( $rules_8g['referrer'] ) && is_array( $rules_8g['referrer'] ) ? $rules_8g['referrer'] : array() ),
+			'request_uri'          => apply_filters( 'request_uri_items', isset( $rules_8g['request_uri'] ) && is_array( $rules_8g['request_uri'] ) ? $rules_8g['request_uri'] : array() ),
+			'query_string'         => apply_filters( 'query_string_items', isset( $rules_8g['query_string'] ) && is_array( $rules_8g['query_string'] ) ? $rules_8g['query_string'] : array() ),
+			'query_string_decoded' => apply_filters( 'query_string_decoded_items', isset( $rules_8g['query_string_decoded'] ) && is_array( $rules_8g['query_string_decoded'] ) ? $rules_8g['query_string_decoded'] : array() ),
+			'post_body'            => apply_filters( 'post_body_items', isset( $rules_8g['post_body'] ) && is_array( $rules_8g['post_body'] ) ? $rules_8g['post_body'] : array() ),
+			'user_agent'           => apply_filters( 'user_agent_items', isset( $rules_8g['user_agent'] ) && is_array( $rules_8g['user_agent'] ) ? $rules_8g['user_agent'] : array() ),
+			'referrer'             => apply_filters( 'referrer_items', isset( $rules_8g['referrer'] ) && is_array( $rules_8g['referrer'] ) ? $rules_8g['referrer'] : array() ),
 		);
+		$post_inspector_file = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/waf/class-secnin-waf-post-inspector.php';
+		if ( ! class_exists( '\Secnin_Waf_Post_Inspector', false ) && is_readable( $post_inspector_file ) ) {
+			require_once $post_inspector_file;
+		}
+		$post_mode_default    = defined( 'SECNIN_WAF_POST_INSPECTION_MODE' ) ? SECNIN_WAF_POST_INSPECTION_MODE : 'block';
+		$post_inspection_mode = apply_filters( 'secnin_waf_post_inspection_mode', $post_mode_default );
+		if ( class_exists( '\Secnin_Waf_Post_Inspector', false ) ) {
+			$post_inspection_mode = \Secnin_Waf_Post_Inspector::resolve_mode( is_string( $post_inspection_mode ) ? $post_inspection_mode : 'block' );
+		} elseif ( ! in_array( $post_inspection_mode, array( 'block', 'log', 'off' ), true ) ) {
+			$post_inspection_mode = 'block';
+		}
 		$temp_login_params = array();
 		$temp_login_file   = WF_SN_PLUGIN_DIR . 'modules/cloud-firewall/class-wf-sn-cf-temp-login.php';
 		if ( is_readable( $temp_login_file ) ) {
@@ -170,9 +183,10 @@ class Secnin_Waf_Config {
 			'generation_id'       => $generation_id,
 			'created_at'          => time(),
 			'active'              => ! empty( $options['active'] ) ? 1 : 0,
-			'filterqueries'       => ! empty( $options['filterqueries'] ) ? 1 : 0,
-			'skip_query_filter'   => $skip_query ? 1 : 0,
-			'query_rules'         => $query_rules,
+			'filterqueries'        => ! empty( $options['filterqueries'] ) ? 1 : 0,
+			'skip_query_filter'    => $skip_query ? 1 : 0,
+			'post_inspection_mode' => $post_inspection_mode,
+			'query_rules'          => $query_rules,
 			'usecloud'            => ! empty( $options['usecloud'] ) ? 1 : 0,
 			'global'              => ! empty( $options['global'] ) ? 1 : 0,
 			'ip_source'           => isset( $options['ip_source'] ) ? (string) $options['ip_source'] : 'auto',

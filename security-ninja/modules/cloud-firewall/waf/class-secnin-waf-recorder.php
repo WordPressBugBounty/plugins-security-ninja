@@ -47,6 +47,7 @@ class Secnin_Waf_Recorder {
         $uri = ( isset( $decision['uri'] ) ? (string) $decision['uri'] : '' );
         $ua = ( isset( $decision['user_agent'] ) ? (string) $decision['user_agent'] : '' );
         $source = ( isset( $decision['source'] ) ? (string) $decision['source'] : 'wordpress' );
+        $would_block = !empty( $decision['would_block'] );
         if ( '' === $ip ) {
             return false;
         }
@@ -57,6 +58,31 @@ class Secnin_Waf_Recorder {
         if ( '' !== $event_id && self::has_receipt( $event_id ) ) {
             self::$recorded[$fingerprint] = true;
             return false;
+        }
+        if ( $would_block ) {
+            if ( class_exists( __NAMESPACE__ . '\\wf_sn_el_modules' ) ) {
+                $extra = array(
+                    'ip'          => $ip,
+                    'rule'        => $rule,
+                    'source'      => $source,
+                    'event_id'    => $event_id,
+                    'request_uri' => $uri,
+                    'user_agent'  => $ua,
+                );
+                wf_sn_el_modules::log_event(
+                    'security_ninja',
+                    'waf_post_would_block',
+                    ( $reason ? $reason : 'Suspicious POST (would block).' ),
+                    $extra,
+                    null,
+                    $ip
+                );
+            }
+            if ( '' !== $event_id ) {
+                self::store_receipt( $event_id );
+            }
+            self::$recorded[$fingerprint] = true;
+            return true;
         }
         if ( class_exists( __NAMESPACE__ . '\\wf_sn_cf' ) ) {
             wf_sn_cf::update_blocked_count( $ip );
@@ -74,7 +100,7 @@ class Secnin_Waf_Recorder {
             wf_sn_el_modules::log_event(
                 'security_ninja',
                 'firewall_block',
-                ( $reason ? $reason : __( 'IP is blocked.', 'security-ninja' ) ),
+                ( $reason ? $reason : 'IP is blocked.' ),
                 $extra,
                 null,
                 $ip
@@ -158,13 +184,14 @@ class Secnin_Waf_Recorder {
                 continue;
             }
             $ok = self::record_block( array(
-                'event_id'   => (string) $event['event_id'],
-                'ip'         => (string) $event['ip'],
-                'rule'       => ( isset( $event['rule'] ) ? (string) $event['rule'] : 'block' ),
-                'reason'     => ( isset( $event['reason'] ) ? (string) $event['reason'] : '' ),
-                'uri'        => ( isset( $event['uri'] ) ? (string) $event['uri'] : '' ),
-                'user_agent' => ( isset( $event['user_agent'] ) ? (string) $event['user_agent'] : '' ),
-                'source'     => 'early',
+                'event_id'    => (string) $event['event_id'],
+                'ip'          => (string) $event['ip'],
+                'rule'        => ( isset( $event['rule'] ) ? (string) $event['rule'] : 'block' ),
+                'reason'      => ( isset( $event['reason'] ) ? (string) $event['reason'] : '' ),
+                'uri'         => ( isset( $event['uri'] ) ? (string) $event['uri'] : '' ),
+                'user_agent'  => ( isset( $event['user_agent'] ) ? (string) $event['user_agent'] : '' ),
+                'source'      => 'early',
+                'would_block' => !empty( $event['would_block'] ),
             ) );
             if ( $ok ) {
                 $ban_type = ( isset( $event['ban_type'] ) ? (string) $event['ban_type'] : '' );
